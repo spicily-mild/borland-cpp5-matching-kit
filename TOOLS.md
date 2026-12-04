@@ -14,10 +14,11 @@ Python 3 standard library plus `capstone` (`pip install capstone`). Run with `py
 the run's command and counts were not recorded):
 - paths are arguments (exe, compiler command, include folders, output folder); no project tables. The target extent is
   an argument (default: the compiled length), not looked up.
-- trailing padding is stripped only down to the last fixup byte, and the target only down to the compiled length: a
-  function ending in an instruction whose last bytes are a fixup (an assembler module ending in `jmp [table]`, address
-  high byte 00) is no longer cut short. Checked on 3 assembler functions (each identical once its true extent is given;
-  98.6% before the fix) and on 71 exact and 3 different functions, whose verdicts did not change.
+- trailing padding is stripped only down to the last fixup byte; on the target side a 00 under a compiled fixup byte is
+  kept, and when the compiled function ends in a fixup the target is read up to 3 bytes past SIZE (a size measured after
+  stripping padding loses an address's final 00). A trailing table of 8 or more fixup bytes (a switch table placed after
+  the code) is cut from both sides. Gate on the private project's functions, old vs new: 2,000 exact functions unchanged;
+  523 different ones: 499 unchanged, 24 up, none down (functions ending in `jmp [table]` now read identical).
 - a symbol given as a substring prefers a _TEXT function over communals (type descriptors and members of local classes
   also contain the function's name); `NO-SYMBOL` lists the candidates.
 - address normalisation uses the exe's own image range instead of a fixed base.

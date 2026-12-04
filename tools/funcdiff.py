@@ -108,13 +108,19 @@ def compare(obj_path, sym, exe_path, addr, size=None, structural=0, ctx=2, slots
     raw = bytes(obj.data[seg][off:end]); fm = obj.mask.get(seg, ())
     n = len(raw)                                  # strip padding, but never a byte under a fixup (`jmp [table]` at the end)
     while n and raw[n - 1] in (0xCC, 0x90, 0x00) and off + n - 1 not in fm: n -= 1
-    raw = raw[:n]
+    raw = raw[:n]; t = n
+    while t and off + t - 1 in fm: t -= 1
+    tbl = n - t if n - t >= 8 else 0              # a trailing table of addresses (>= 2 dwords, all fixups): cut from both sides
+    if tbl: raw = raw[:t]
     mask = {x - off for x in fm if off <= x < off + len(raw)}
     cb = bytes(0 if i in mask else v for i, v in enumerate(raw))
     pe = bo.PE(exe_path)
-    ret = pe.read(addr, size or len(raw)); n = len(ret)  # padding off, but not into the compiled length: a final address may end in 00
-    while n > len(raw) and ret[n - 1] in (0xCC, 0x90, 0x00): n -= 1
-    ret = ret[:n] if len(ret) >= len(raw) else bo.strip_pad(ret)
+    rsize = size or len(raw)
+    if size and tbl and rsize > tbl: rsize -= tbl  # the same table at the target's end
+    if (tbl or len(raw) - 1 in mask) and rsize < len(raw) <= rsize + 3: rsize = len(raw)  # a size cut by padding stripping lost the address's 00
+    ret = pe.read(addr, rsize); n = len(ret)      # padding off, but not a 00 where the compiled side has a fixup byte
+    while n and ret[n - 1] in (0xCC, 0x90, 0x00) and not (ret[n - 1] == 0 and n - 1 in mask and n - 1 < len(raw)): n -= 1
+    ret = ret[:n]
     if not ret: raise SystemExit('address %#x is not in a section of %s' % (addr, exe_path))
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32); md.detail = True
     A, B = disasm(md, cb, 0, mask, raw, off), disasm(md, ret, addr)
