@@ -1,0 +1,133 @@
+# Identifying the Borland C++ 5.x release behind an exe, and calibrating it
+
+How the private project pinned its target to **Borland C++ 5.02** (bcc32 5.2) + **ILINK32** + **TASM32 5.2** for its
+assembler modules, written as a method. Figures are that project's measurements; "not measured" marks what we only read or
+inferred. Nothing here was measured on a TLINK32-linked target: read the TLINK32 notes (section 2) as what our test links showed.
+
+## 1. Release map (what we read in installation trees and measured)
+| release | bcc32 | RTL banner in `C0NT.ASM` (startup source) | RTL DLL | linkers in the tree | status |
+|---|---|---|---|---|---|
+| BC++ 4.52 | - | `Copyright 1994` | - | - | read |
+| BC++ 5.0 | 5.0 | `Copyright 1995` | `CW3220*.DLL` | TLINK32 only (plus a separate optimising `BCC32I.EXE`) | read; not run |
+| BC++ 5.01 | 5.01 | unknown | - | - | not in any collection we know of |
+| BC++ 5.02 | 5.2 | `Copyright 1996` | `CW3230*.DLL` | TLINK32 and ILINK32 (README: "New 32-bit compiler (BCC32.EXE) provided with this release"; the incremental linker listed as new) | **our compiler**, calibrated |
+| C++Builder 3 | 5.3 | `Copyright 1998` | `CW3240*.DLL` | - | installed beside 5.02 and run (section 4) |
+| C++Builder 5 | - | `Copyright 1999 Inprise Corporation` | `CW3250*.DLL` | - | read |
+| free BCC 5.5 (2000) | 5.5 | - | - | - | **not measured**; ruled out for us on its date only |
+
+The banner string the RTL puts in the exe is `Borland C++ - Copyright <year> Borland Intl.`; search the exe for it.
+Our target has the 1996 form, so 5.0 (1995) is out. Whether 5.01 says 1995 or 1996 we do not know; we ruled it out only
+indirectly (the 5.02 notes call its compiler and ILINK32 new, and our target is reproduced by ILINK32). **A 1996 banner
+rules out 5.0 (its RTL says 1995). 5.01 is unknown (banner not seen). 5.02 is the candidate; TLINK32 vs ILINK32 is told
+apart by the PE fields in section 2.** Builds of one product can change release: a pre-release build of the same product
+carries the 1998 banner and is a bcc32 5.3 build, the target the 1996 banner and 5.2 code. Check each binary you compare
+against.
+
+## 2. PE header: which linker
+We linked one small test program with ILINK32 and with TLINK32 (both from the 5.02 tree, `-V4.0`). The values below are
+those of our test links; the target matches the ILINK32 column in every row (it also has a resource section).
+
+| field (our test links) | ILINK32 | TLINK32 |
+|---|---|---|
+| section names | `.text .data .tls .rdata .idata .edata .reloc` | `CODE DATA .tls .rdata .idata .edata .reloc` (+ `.debug` with `-v`) |
+| `.idata` characteristics | initialised data, read-only (no write flag) | initialised data, read/write (write flag set) |
+| TLS directory size | 24 bytes | 16 bytes |
+| linker version / subsystem version | 2.25 / 4.0 | 2.25 / 4.0 |
+
+Equal in both test links and the target: the PE default image base, section and file alignment, header size, stack and
+heap reserve/commit, and the file characteristics flags (generic PE values; not quoted). **Linker version 2.25 does not
+tell TLINK32 from ILINK32** (both 5.02 linkers write it); the section names, the `.idata` flags and the TLS directory size
+do. We have not measured what 5.0's TLINK32 writes. ILINK32's timestamp field is uninitialised memory (the target's
+timestamp reads as a date in 2032); two ILINK32 runs of the same input differed only in the timestamp field (our notes
+record 2 changed bytes; the command was not recorded). We did not measure TLINK32's timestamp.
+
+Link with a response file: startup object, our objects, import and RTL libraries (why a response file: OBJECT_AND_LINKER_QUIRKS.md L6; the order seen in the target: section 3, step 2, and L1).
+
+## 3. RTL and startup fingerprints
+1. Split the candidate's static RTL (`CW32.LIB`, `CW32MT.LIB`, ...) into its OMF modules; for each module's code and data,
+   search the exe with the fixup bytes as wildcards (a 16-byte fixed anchor first, then the whole contribution).
+2. Count modules found exactly, per library. Ours: `CW32MT.LIB` (static multithreaded RTL) 186 of 925 modules byte-exact;
+   the non-MT `CW32.LIB` 134. The higher count names the library; the startup object (`C0W32.OBJ`) is found first in the
+   code, RTL modules and `IMPORT32.LIB` thunks last.
+3. Also present in our target: the `**BCCxh1` exception-handling markers of the Borland RTL.
+4. The RTL is linked from the original `.lib`, not reconstructed; exclude its bytes from progress figures.
+
+## 4. Code generation: calibrate on functions whose source you trust
+Method (the plan's exit test was "at least 10 functions byte-identical"):
+1. Collect functions whose source you have (code shared with another project, library code, or functions you already
+   matched) and pair each with its address and extent in the target.
+2. Compile per flag set; parse the OMF object; mask fixup bytes on the compiled side; strip trailing 0xCC/0x90/0x00 on both
+   sides; EXACT = same length and all unmasked bytes equal. Also count "exact apart from rel32 call targets inside the TU"
+   (layout, not codegen).
+3. Classify the non-exact: call targets only; extent artefacts (the extent swallowed a neighbour or a merged static);
+   real differences (source or header changes, a calling convention, a table naming error such as a destructor listed under
+   its constructor's name). Only real differences speak about the compiler.
+
+Our table (199 functions; base = `-5 -O2 -a4 -f- -ff -k- -x- -pr -Jg -V -P -tWE` plus the project's `-D` defines):
+
+| flag set | exact / 199 | mean % |
+|---|---|---|
+| base | 135 (157 with call targets forgiven) | 82.7 |
+| `-a1` | 127 | 82.6 |
+| `-O-i` | 101 | 75.6 |
+| `-x` (exceptions on) | 96 | 66.4 |
+| base + `-v` | 73 | 64.8 |
+| `-4` / `-6` | 60 | 62.1 |
+| `-O1` | 54 | 64.6 |
+| `-Od` | 37 | 46.3 |
+| `-k` | 17 | 25.5 |
+| no `-pr` | 0 | 12.9 |
+
+`-pr`, `-k-`, `-O2`, `-5`, `-x-`, `-a4` were pinned; `-a8`, `-vi`, `-O-b`, `-f`/`-ff`, `-Jg` made no difference on these
+functions. `-V`, `-P` and `-tWE` were kept in the base throughout and not measured one by one. Later, 16 optimiser variants (`-O-e -O-c -O-v -O-l -O-m -O-p -O-g -O-i -Ot -Os -r- -rd -Ox -O1 -O-b -Oi`) on the
+stuck functions: none came closer (`-O-e` changed nothing at all), so the remaining register/frame cases are source or
+compiler state. A first test on independent source (a small tool) gave 8 of 9 functions byte-equal with the same flags; 15 flag
+variants made the ninth no better and most others worse. Other tool binaries matched a debug configuration instead (flags
+not quoted; 17 of 21 functions).
+
+**Telling 5.2 from 5.3 by code (measured; the source project's own figures, census of 2026-11-22):** we compiled all 466
+source files matched at that date with C++Builder 3 (bcc32 5.3) too. It compiled 429 (it rejected some template code 5.2
+accepts). Of 3,879 functions exact in the target: 2,997 identical under both compilers, 533 differ and only the 5.2 form is
+in the target, 141 differ but both forms are found, 208 not comparable by name. So roughly one function in six compiles
+differently under the two releases (674 of 3,879 exact functions), and about one in seven (533, found only in the 5.2 form) tells them apart; in three small files 6 of 107 functions did, enough to
+assign every build we hold. Structural sign: bcc32 5.3 writes **every function into its own virtual segment** (COMDEF), 5.2
+only inline functions, template members, vtables and type descriptors. We have no measurement of 5.0 vs 5.02 codegen.
+
+**Precompiled headers and batch compiles** (a batch compile with one precompiled header, flags not quoted, compiling all
+out-of-date files of a library in one process): one process for several files changed nothing; `-H` without an image in use changed nothing; a
+header image in use changed one function's frame (quirk C10's compiler state), but not to the target's size.
+
+## 5. Check your installation
+Compare every file of your install tree (paths, sizes, hashes) with a pristine copy of the same release if you can find one.
+Ours: all 10,118 paths and sizes equal a public copy of the 5.02 tree, and `BCC32.EXE`, `CPP32.EXE`, `ILINK32.EXE`,
+`TLINK32.EXE`, `CW32*.LIB`, `C0W32.OBJ`, `C0X32.OBJ`, `IMPORT32.LIB`, `CW3230*.DLL` have identical hashes. A patched
+compiler would show here.
+
+## 6. Running the tools under Wine (Linux)
+- No installer needed: copy an installed tree into a dedicated prefix (`$WINEPREFIX/drive_c/BC5`). Install another release
+  beside it (`C:\CB3`), never over it, and choose one per call with an environment variable.
+- A wrapper per tool, e.g.:
+  ```sh
+  #!/bin/sh
+  : "${WINEPREFIX:=$HOME/.wine-bc5}"; export WINEPREFIX WINEDEBUG=-all
+  : "${BC5_DIR:=C:\\BC5}"; export WINEPATH="$BC5_DIR\\BIN"
+  exec wine "$BC5_DIR\\BIN\\BCC32.EXE" "$@"
+  ```
+  Unix paths relative to the current directory work as arguments; give the output folder (`-n`) with backslashes. `BCC32.CFG`
+  in `BIN` holds the default `-I`/`-L`; a second release can be pointed at the 5.02 headers there (C++Builder 3's own
+  `stdlib.h` rejected our sources).
+- Compile each file from the folder and with the relative path the original build used: `__FILE__` strings go into `_DATA`
+  as typed on the command line. The target's assert strings show a relative path of a folder and the file name; compile
+  from the folder the build used (C4 in BORLAND_CODEGEN_QUIRKS.md).
+- Wine paths are case-insensitive: two scratch objects differing only by case collide; give each job its own output folder.
+- Linker: always a response file (one item per line). Keep object names short.
+- TASM32 5.2 (not part of BC++ 5.02; we took `TASM32.EXE` alone from a later bundle without running its installer): switches
+  start with `/`, so give paths with backslashes; it crashed with more than about 13 `/i` include folders; `EXTERNDEF` is a
+  keyword in 5.2, so a source line `EXTERNDEF equ GLOBAL` written for an older TASM fails (patch a copy). Assembled this way,
+  26 of the original assembler segments (22 code, 4 data) were found byte-identical in the target, once each.
+
+## 7. Order of work that worked for us
+1. Banner string and PE fields (minutes) -> release family and linker.
+2. RTL module scan -> exact RTL library; mark its ranges as library.
+3. Flag calibration on trusted source -> flag set (exit test: 10+ exact functions).
+4. Second compiler only for stuck cases or other builds; record its source and hash beside the first.

@@ -1,0 +1,116 @@
+# Matching method: compare, stop, record, integrate, count
+
+How the private project decides that a function or file is done, and how it counts progress. Tools named here are in
+`tools/` (copied) or described in TOOLS.md (not copied).
+
+## 1. Per-function compare
+**Inputs.** The bcc32 OMF object (`_TEXT` publics; inline functions and template members are communals, see
+OBJECT_AND_LINKER_QUIRKS.md O1), the target exe, the function's address and extent there.
+
+**Masking and normalising.**
+- Compiled side: the bytes under every FIXUPP are zeroed (they are addresses the linker fills in). Trailing 0xCC/0x90/0x00
+  are stripped on both sides (bcc32 pads each function to a dword).
+- Target side: an immediate or displacement that falls inside the image is an address and is replaced by a placeholder;
+  branch and call targets are not compared. A negative immediate (0xffffxxxx) is compared as a value.
+- A switch jump table after `jmp [reg*4+table]` becomes one line with a letter pattern (which cases share code, in code
+  order): a different pattern = case bodies in another source order.
+
+**Verdicts (strict, the default).**
+- `SAME-SHAPE` / "identical after normalisation": same instructions and operands apart from addresses. Not yet proof:
+  normalisation hides a wrong call target (two same-shaped helpers), a wrong data target, a wrong type descriptor in a
+  `dynamic_cast` (our full version checks those against RTTI; the kit's copy does not). The link checks them.
+- `EXACT+calls`: identical apart from rel32 targets inside the TU: layout, not codegen. EXACT+calls is printed by the
+  private tool only; the copied tools do not separate it.
+- `DIFF n%`: difflib similarity over normalised instructions, with the first hunks.
+
+**Lenient views are diagnostics, never a match.**
+- `-s` ignores which stack slot a local uses and the frame size; `-S` also ignores which register is used.
+- `--slots` pairs compiled slots with target slots over the equal instructions; bcc32 assigns slots by declaration order,
+  so a slot off by 4 or 12 shows where a local was added or swapped.
+- Lesson (measured cost): a function that printed 100% under `-S` was taken for exact and cost failed full relinks.
+  Since then the one-shot tool (`try_func.py`) always runs the strict compare and prints `REGISTERS-ONLY` /
+  `SLOTS-ONLY` with the strict figure when only the lenient one matches. Judge every round of spellings strictly.
+
+**Reading the first difference.** Work on the FIRST differing instruction only; later hunks often follow from it. Look
+its shape up in BORLAND_CODEGEN_QUIRKS.md. One operand that is a member offset or an allocation size is a class layout
+problem (C9), not a spelling. An instruction after `ret` that looks like garbage is a literal-pool constant: decode it.
+
+## 2. Spellings, the stop rule, and the `functional` tier
+- **Round:** a set of variants of one function (cast, temporary, declaration place, `&&` vs nested `if`, ternary vs if/else,
+  loop form, inline helper vs open code ...), each compiled and scored strictly. A script that writes the variants from a
+  template and prints one table is cheaper than hand edits; a C++ "permuter" that applies such rewrites mechanically found
+  some (splitting `&&` into nested `if`s, joining ifs).
+- **Stop rule:** per function, **two rounds of variants that do not move the first difference** -> stop and record it.
+  A class/file is finished when every function is exact, `functional`, or at its stop rule; do not hold a file open for its
+  last stubborn functions. Parked items get one bounded new attempt only when there is a new idea.
+- **`functional`** (never counted as matching) when all four hold:
+  1. the source compiles with the calibrated flags;
+  2. the `-S` compare shows no added, removed or changed instruction other than register choice, stack slot and
+     instruction order inside one basic block, or each remaining hunk is explained in a comment;
+  3. call targets and member offsets equal the target's;
+  4. the reason it does not byte-match is written in the source comment and in the status table.
+  The copied tools do not check condition 3 (they normalise call targets and addresses away); a link does (private
+  project). Typical reasons: compiler state (quirks C10, C25), a register choice no spelling moved (C117).
+- "Almost right counts as zero": a function counts only when it is byte-identical in the integrated link (section 4).
+  Function-exact code that is not in the link yet is reported apart, as a second tier, never in the headline.
+
+## 3. Partial files
+A source file may hold only a contiguous run of an original file's functions; the rest of the original file stays as
+bytes cut from the target exe ("delinked") and the two are linked together.
+- **Cut at function starts.** bcc32 pads each function to a dword, so every cut is dword-aligned and the linker's padding
+  between objects reproduces it. Give each part its own `_TEXT` address. Name parts `<file>_pN.cpp` with the target range in
+  a first-line comment. Declarations shared by the parts go in a private header.
+- **The part that holds the key virtual (usually the constructor's part) emits the vtable** and needs the `_DATA`
+  placement of a whole file; keep constructors out of partial files until the class matches (C30).
+- **Literals and the dword rule.** An object's `_DATA` starts dword-aligned and is padded to a dword. Borland puts a file's
+  literals in function order, then the strings of template communals. So a part can own string literals only if its run
+  of literals starts and ends on a dword boundary in the target. Otherwise leave out the functions that own the literals
+  at the edges, or cut where the data is aligned. Our later device lifts this: the part is linked from a copy whose `_DATA`
+  is widened to the enclosing dwords with the target's neighbouring bytes (it refuses when its own fixups do not imply the
+  address, when a borrowed byte is relocated, or when a public/fixup lies in replaced padding). Limits measured: two parts
+  cannot share one dword; parts' data must lie in the same order as their code.
+- **Header literals in a tail part** (O3b): a part compiled with the real headers gets the headers' default-argument
+  literals at the start of its `_DATA`; the original file has them once, at its first literal.
+- **A static helper defined in another part** must be declared `extern` in this part (C127). A file's static that other
+  files use must be defined in its owning part, or the link shows a placeholder value at the users' fixups.
+- A partial object whose `_DATA` is shorter than a dword (one `bool`) leaves linker padding where the target has the
+  original compiler's zeros: keep such a function `functional` until the file is whole.
+
+## 4. Preflight vs full relink
+**Full relink** is the proof: every matched object plus the delinked remainder linked with ILINK32 into a whole exe,
+compared byte for byte with the target outside the masked uninitialised linker bytes (L5) and the `.reloc` order of
+delinked blocks. A file is done only when it is in the link list and the full check passes. Our full check took about
+3 minutes; a failure is triaged by where the first shift starts (code moved, data moved, BSS moved, or bytes differ in place).
+
+**Preflight** (about 4 s per file, run BEFORE adding a line to the link list) checks one object alone:
+1. strict compare of every public function and of the `_DATA` bytes at the given addresses (a registers-only function
+   is reported: record it `functional`, the swap cannot work);
+2. owner: which existing link-list lines overlap the object's text/data/BSS ranges by ADDRESS (file names lie: a part
+   named after one class held another class's function);
+3. placement: the delinker's placement pass on the object alone (unreferenced `_DATA`, header literals, mid-dword data;
+   prints the address its fixups imply when the given one is wrong);
+4. externals: each external by the target address of its fixup sites; inside another matched file the name must be a
+   public of that object (else `Unresolved external`).
+Gate: the four failed runs of one swap were each named, and 25 already-matched lines run as new gave 25 PASS, 0 false
+FAIL. Not checked by the preflight, so a PASS is a hint: bytes of kept communals, names other files use for addresses in
+the new object, link order and communal ownership over the whole list (L2), externals only referenced from communals,
+import thunks, library data.
+
+## 5. Counting progress in bytes
+- **Headline = matched bytes / reconstructable bytes.** Reconstructable = the code the project must write; library
+  ranges linked from the original `.lib` (RTL, startup, import thunks; found by the module scan) are excluded and reported
+  separately. Ours at the time of writing: 67.579% of the reconstructable bytes (the source project's headline). A function count is second; small functions finish first, so counts flatter progress.
+- **Only the integrated link counts.** After a passing full relink, every function lying WHOLE inside the text range of a
+  matched file is marked matching; rows no longer inside one go back to unstarted. Each file's end is rounded up to its
+  dword (before that, the last function of every file whose code ended short of a dword was missed: 125 functions, 33,442 B).
+- **Function starts are corrected as files are split.** The first inventory (function starts from an analysis of the
+  exe) merges things: a 1-byte empty function, a short function after a float constant pool, two functions with no gap.
+  Working a file reveals the real starts, and the status rows are split there (a row is credited only when it lies whole
+  inside matched code). Our status table now has about a fifth more rows than the first inventory.
+- **So unit counts cannot be subtracted from a function inventory.** "Inventory minus matched units" mixes two different
+  partitions of the same bytes: the inventory's units are coarser and the matched ones finer, and both change as files are
+  split, so the difference is neither the work left nor stable. Bytes are invariant under splitting; count bytes, and
+  derive "left" as reconstructable bytes minus matched bytes.
+- A separate "from source" figure counts the bytes of every matched object's text and data ranges in the link (it also
+  includes padding, communals and merged small functions, so it differs a little from the status-table figure); report
+  both with their names, never mix them.

@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 spicily-mild
+# adapted from a private project; paths are arguments
+"""Minimal reader for Borland C++ 5.0x (bcc32) OMF objects and Win32 PE images. Standard library only.
+
+Adapted from a private project; paths are arguments. Module only: no command line (import it).
+
+Object model (what bcc32 5.02 writes, as measured in that project):
+  - 16-bit record forms 0x98 SEGDEF / 0x90 PUBDEF / 0xA0 LEDATA with 32-bit fixups (0x9D); the 32-bit forms are read too.
+  - Segments _TEXT (class CODE), _DATA, _BSS, plus Borland "virtual segments": every COMDEF (0xB0) entry is a communal
+    (inline function, template member, vtable, type descriptor) whose bytes come in LEDATA records with segment index
+    0x4000 + n (n = position of the entry in the object's COMDEF list). COMDEF names also take an external index,
+    before the EXTDEF names that follow them.
+  - The addend lives in the data bytes. The reader skips a fixup displacement without applying it; the bcc32 5.02
+    objects we read had none (measured on our objects only).
+  - LIDATA (0xA2 with 16-bit, 0xA3 with 32-bit repeat counts; nested blocks) is expanded, and a FIXUPP that follows it is
+    applied to every expanded copy of the fixed-up bytes (tested on TASM32 5.2 objects; the BC5.02 libraries test the expansion only: see TOOLS.md).
+Not handled: 16-bit segment groups beyond reading GRPDEF indices, COMDAT (0xC2/0xC3, Microsoft-style; bcc32 5.02 did not
+emit it in our objects), library (.lib) dictionaries. A .lib is a sequence of OMF modules: split it first if you need one.
+
+API:
+  obj = Obj(path)
+    obj.segnames   [None, name1, ...]      segment names by SEGDEF index (duplicates keep their index in seg keys)
+    obj.data       {seg: bytearray}        seg = segment name, or communal name for a virtual segment
+    obj.mask       {seg: set(offsets)}     bytes covered by a fixup
+    obj.fixups     [(seg, off, self_rel, kind, target, addend)]   kind 'ext' (target = symbol) or 'seg' (target = seg key)
+    obj.publics    {name: (seg, off)}
+    obj.communals  {name: declared length}
+    obj.functions(seg='_TEXT') -> [(name, off, end)]   publics of a segment in order; extent runs to the next public
+  pe = PE(path)
+    pe.base, pe.size_of_image, pe.sections [(name, va, vsize, rawptr, rawsize, characteristics)]
+    pe.read(va, n) -> bytes (b'' outside raw data)
+  strip_pad(b) -> b without trailing 0xCC / 0x90 / 0x00 (Borland pads functions to a dword)
+"""
+import struct
+
+def records(d):
+    """-> [(type, body)] (checksum dropped)"""
+    out, pos = [], 0
+    while pos + 3 <= len(d):
+        t = d[pos]; ln = struct.unpack_from('<H', d, pos + 1)[0]
+        out.append((t, d[pos + 3:pos + 3 + ln - 1])); pos += 3 + ln
+    return out
+
+def _idx(b, k):
+    """OMF index field -> (value, next position)"""
+    return (b[k], k + 1) if b[k] < 0x80 else (((b[k] & 0x7f) << 8) | b[k + 1], k + 2)
+
+def _names(b):
+    out, k = [], 0
+    while k < len(b):
+        n = b[k]; out.append(b[k + 1:k + 1 + n].decode('latin-1')); k += 1 + n
+    return out
+
+def _comdefs(b):
+    """Borland COMDEF entries -> [(name, data_type, length)]"""
+    out, k = [], 0
+    def ln():
+        nonlocal k
+        x = b[k]; k += 1
+        if x <= 0x80: return x
+        n = {0x81: 2, 0x84: 3, 0x88: 4}[x]; v = int.from_bytes(b[k:k + n], 'little'); k += n; return v
+    while k < len(b):
+        n = b[k]; nm = b[k + 1:k + 1 + n].decode('latin-1'); k += 1 + n
+        _, k = _idx(b, k)                                   # type index
+        dt = b[k]; k += 1
+        L = ln() * ln() if dt == 0x61 else ln()
+        out.append((nm, dt, L))
+    return out
+
+# width in bytes of a fixup by OMF location type
+_LOCW = {0: 1, 1: 2, 2: 2, 3: 4, 4: 1, 5: 2, 9: 4, 11: 6, 13: 4}
+
+class Obj:
+    def __init__(self, path):
+        d = open(path, 'rb').read()
+        self.lnames = [None]; self.segnames = [None]; self.seglen = {}
+        self.data = {}; self.mask = {}; self.fixups = []; self.publics = {}; self.communals = {}
+        self.externs = [None]; virt = [None]; tthreads = {}; cur = None; led = b''
+        def segkey(i):
+            if i >= 0x4000: return virt[i - 0x4000] if i - 0x4000 < len(virt) else 'vseg#%d' % i
+            return self.segnames[i] if i < len(self.segnames) else 'seg#%d' % i
+        def put(seg, off, chunk):
+            s = self.data.setdefault(seg, bytearray()); self.mask.setdefault(seg, set())
+            if len(s) < off + len(chunk): s.extend(b'\0' * (off + len(chunk) - len(s)))
+            s[off:off + len(chunk)] = chunk
+        for t, b in records(d):
+            big = t & 1; tt = t & 0xFE
+            if tt == 0x96:
+                self.lnames += _names(b)
+            elif tt == 0x98:                                   # SEGDEF
+                attr = b[0]; k = 1
+                if attr >> 5 == 0: k += 3
+                L = struct.unpack_from('<I' if big else '<H', b, k)[0]; k += 4 if big else 2
+                ni, k = _idx(b, k); nm = self.lnames[ni]
+                if nm in self.segnames: nm = '%s#%d' % (nm, len(self.segnames))
+                self.segnames.append(nm); self.seglen[nm] = L
+            elif tt == 0x8C:                                   # EXTDEF
+                k = 0
+                while k < len(b):
+                    n = b[k]; self.externs.append(b[k + 1:k + 1 + n].decode('latin-1')); k += 1 + n; _, k = _idx(b, k)
+            elif t == 0xB0:                                    # COMDEF (Borland: virtual segments)
+                for nm, dt, L in _comdefs(b):
+                    virt.append(nm); self.externs.append(nm); self.communals[nm] = L
+            elif tt in (0x90, 0xB6):                           # PUBDEF / LPUBDEF
+                _, k = _idx(b, 0); si, k = _idx(b, k)
+                if si == 0: k += 2
+                while k < len(b):
+                    n = b[k]; nm = b[k + 1:k + 1 + n].decode('latin-1'); k += 1 + n
+                    off = struct.unpack_from('<I' if big else '<H', b, k)[0]; k += 4 if big else 2
+                    _, k = _idx(b, k)
+                    self.publics[nm] = (segkey(si), off)
+            elif tt == 0xA0:                                   # LEDATA
+                si, k = _idx(b, 0)
+                off = struct.unpack_from('<I' if big else '<H', b, k)[0]; k += 4 if big else 2
+                led = b[k:]; cur = (segkey(si), off, None); put(cur[0], off, led)
+            elif tt == 0xA2:                                   # LIDATA (A2: 16-bit repeat counts, A3: 32-bit)
+                si, k = _idx(b, 0)
+                off = struct.unpack_from('<I' if big else '<H', b, k)[0]; k += 4 if big else 2
+                d0 = k                                         # fixup offsets count from here
+                def block(k):                                  # -> (bytes, record offset of each byte, next k)
+                    rep = struct.unpack_from('<I' if big else '<H', b, k)[0]; k += 4 if big else 2
+                    cnt = struct.unpack_from('<H', b, k)[0]; k += 2
+                    if cnt == 0:                               # block count 0: a counted content string
+                        n = b[k]; return rep * bytes(b[k + 1:k + 1 + n]), rep * list(range(k + 1 - d0, k + 1 + n - d0)), k + 1 + n
+                    out = b''; src = []
+                    for _ in range(cnt):
+                        x, y, k = block(k); out += x; src += y
+                    return rep * out, rep * src, k
+                out = b''; src = []
+                while k < len(b):
+                    x, y, k = block(k); out += x; src += y
+                put(segkey(si), off, out)
+                lid = {}                                       # record offset -> every expanded position
+                for i, r in enumerate(src): lid.setdefault(r, []).append(i)
+                led = out; cur = (segkey(si), off, lid)
+            elif tt == 0x9C:                                   # FIXUPP
+                k = 0
+                while k < len(b):
+                    b0 = b[k]
+                    if not b0 & 0x80:                          # THREAD subrecord
+                        k += 1; is_frame = (b0 >> 6) & 1; meth = (b0 >> 2) & 7; v = 0
+                        if not is_frame or meth < 3: v, k = _idx(b, k)
+                        if not is_frame: tthreads[b0 & 3] = (meth & 3, v)
+                        continue
+                    loc = (b0 << 8) | b[k + 1]; k += 2
+                    self_rel = not (loc >> 14) & 1; lt = (loc >> 10) & 0xf; dofs = loc & 0x3ff
+                    fd = b[k]; k += 1
+                    if not fd & 0x80 and (fd >> 4) & 7 < 3: _, k = _idx(b, k)       # explicit frame datum
+                    if fd & 0x08: tm, td = tthreads.get(fd & 3, (None, 0))
+                    else: tm = fd & 3; td, k = _idx(b, k)
+                    if not fd & 0x04: k += 4 if big else 2                         # displacement
+                    if cur is None: continue
+                    seg, base, lid = cur
+                    for p in (lid.get(dofs, []) if lid is not None else [dofs]):   # LIDATA: the fixup repeats with its byte
+                        site = base + p
+                        for x in range(_LOCW.get(lt, 4)): self.mask[seg].add(site + x)
+                        add = struct.unpack_from('<I', led, p)[0] if lt in (9, 13) and p + 4 <= len(led) else 0
+                        if tm == 2: self.fixups.append((seg, site, self_rel, 'ext', self.externs[td] if td < len(self.externs) else '?ext%d' % td, add))
+                        elif tm == 0: self.fixups.append((seg, site, self_rel, 'seg', segkey(td), add))
+                        else: self.fixups.append((seg, site, self_rel, 'other', str(td), add))
+
+    def functions(self, seg='_TEXT'):
+        """publics of SEG in offset order -> [(name, off, end)]; a static function without a public is part of the one before it"""
+        lst = sorted((o, n) for n, (s, o) in self.publics.items() if s == seg)
+        size = len(self.data.get(seg, b''))
+        return [(n, o, lst[i + 1][0] if i + 1 < len(lst) else size) for i, (o, n) in enumerate(lst)]
+
+    def find(self, sym):
+        """-> (name, seg, off, end) of the function whose name contains SYM (an exact name wins, then a _TEXT function over
+        communals: a substring also hits type descriptors and members of local classes; name a communal by a substring only it
+        has, or exactly); also searches communals
+        (bcc32 5.3 puts every function in its own virtual segment; 5.02 puts inline functions and template members there)"""
+        cand = []
+        for seg in self.data:
+            if seg in self.communals:
+                if sym in seg: cand.append((seg, seg, 0, len(self.data[seg])))
+                continue
+            for n, o, e in self.functions(seg):
+                if sym in n and seg.split('#')[0] == '_TEXT': cand.append((n, seg, o, e))
+        exact = [c for c in cand if c[0] == sym]
+        code = [c for c in cand if c[1] not in self.communals]    # a substring also hits type descriptors and members of local classes
+        return exact or code or cand
+
+class PE:
+    def __init__(self, path):
+        d = self.d = open(path, 'rb').read()
+        pe = struct.unpack_from('<I', d, 0x3c)[0]
+        n = struct.unpack_from('<H', d, pe + 6)[0]; opt = struct.unpack_from('<H', d, pe + 20)[0]
+        self.base = struct.unpack_from('<I', d, pe + 52)[0]
+        self.size_of_image = struct.unpack_from('<I', d, pe + 80)[0]
+        self.linker_version = (d[pe + 26], d[pe + 27])
+        self.timestamp = struct.unpack_from('<I', d, pe + 8)[0]
+        self.sections = []
+        for i in range(n):
+            o = pe + 24 + opt + 40 * i
+            name = d[o:o + 8].rstrip(b'\0').decode('latin-1')
+            vs, va, rs, rp = struct.unpack_from('<IIII', d, o + 8)
+            ch = struct.unpack_from('<I', d, o + 36)[0]
+            self.sections.append((name, self.base + va, vs, rp, rs, ch))
+
+    def read(self, va, n):
+        for name, b, vs, rp, rs, ch in self.sections:
+            if b <= va < b + min(vs, rs):
+                return self.d[rp + va - b: rp + va - b + min(n, b + min(vs, rs) - va)]
+        return b''
+
+def strip_pad(b):
+    b = bytes(b)
+    while b and b[-1] in (0xCC, 0x90, 0x00): b = b[:-1]
+    return b
