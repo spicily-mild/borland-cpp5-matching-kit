@@ -49,10 +49,13 @@ def compile_one(src, out, bcc, flags, incs, from_parent):
         cwd = os.path.dirname(os.path.dirname(src)); arg = os.path.basename(os.path.dirname(src)) + '\\' + os.path.basename(src)
     else:
         cwd = os.path.dirname(src); arg = os.path.basename(src)
-    cmd = bcc.split() + flags.split()
+    bcc = [os.path.abspath(bcc)] if os.path.exists(bcc) else bcc.split()   # a path may hold spaces
+    cmd = bcc + flags.split()
     if incs: cmd.append('-I' + ';'.join(os.path.relpath(os.path.abspath(p), cwd) for p in incs))
     cmd += ['-c', '-n' + os.path.relpath(out, cwd).replace('/', '\\'), arg]
-    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors='replace', timeout=300)
+    try: p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors='replace', timeout=300)
+    except OSError as e: sys.exit('cannot run the compiler %s: %s (give it with --bcc)' % (bcc[0], e.strerror))
+    if not os.path.exists(obj) and 'Error' not in p.stdout: sys.exit('the compiler did not run properly: %s' % ((p.stdout + p.stderr).strip()[-300:] or 'no output (is Wine installed?)'))
     log = (p.stdout + p.stderr).replace('\r', '')
     open(os.path.join(out, stem + '.log'), 'w').write(log)
     return (obj if os.path.exists(obj) else None), log
@@ -68,8 +71,9 @@ def main(argv):
     fl = [x for x in argv if x in ('-s', '-S')]
     a = [x for x in argv if x not in ('-s', '-S', '--from-parent')]
     if len(a) < 4: sys.exit(__doc__)
-    src, sym, exe, addr = os.path.abspath(a[0]), a[1], a[2], int(a[3], 16)
-    size = int(a[4], 0) if len(a) > 4 else None
+    try: src, sym, exe, addr = os.path.abspath(a[0]), a[1], a[2], int(a[3], 16); size = int(a[4], 0) if len(a) > 4 else None
+    except ValueError: sys.exit('the address or the size is not a number')
+    if not os.path.exists(src): sys.exit('no such source file: ' + a[0])
     obj, log = compile_one(src, out, bcc, flags, incs, from_parent)
     if not obj:
         print('COMPILE-ERROR'); print('\n'.join([l for l in log.splitlines() if re.search(r'Error|Warning', l)][:8])); return 1

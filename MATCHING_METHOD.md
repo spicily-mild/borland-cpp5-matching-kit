@@ -254,10 +254,13 @@ target apart from the bytes ILINK32 leaves unset, with every page of `.reloc` in
 - Elaborate checks for small helper scripts. Test the tools whose verdict you rely on, with cases of known result, and leave the rest simple.
 
 ## 8. Cutting the rest of the program out of the exe
+`tools/relink.py` does this for a program of a few files: you give the address ranges, it cuts out the rest, links and compares. This section
+explains what happens and what a large program needs beyond that.
+
 You want to prove your first finished file in a real link, but the other files do not exist yet. The answer is a **delinked object**:
 an object file made from the bytes of the exe. Your compiled file, the delinked rest and the original libraries are linked together, and the result must
-be the original exe. After that you replace one piece after another by compiled source. The kit has no tool for this; the private one is made for
-one program. This is what such a tool has to do. All points are from our own work unless marked.
+be the original exe. After that you replace one piece after another by compiled source. `relink.py` was tested on small programs only; our
+private tool, which rebuilt a large one, is made for that program. This is what such a tool has to do. All points are from our own work unless marked.
 
 **Do it in this order.** Each step has a clear pass or fail.
 1. *The writer.* Read objects of bcc32, write them again from the parsed fields, compare. Then link two objects written from nothing.

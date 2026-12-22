@@ -2,7 +2,7 @@
 
 Do the [worked example](example/README.md) after step 2: it uses steps 3 to 10 on a program of 40 lines. Unknown words are in
 [GLOSSARY.md](GLOSSARY.md). Commands are for a Linux shell in the kit's folder. We ran them on Linux with Wine; **we have not
-run the kit on Windows itself**, where the compiler runs without Wine but the `.sh` files need a Unix-like shell.
+run the kit on Windows itself**, where the compiler runs without Wine; the `.bat` files of the example are not tried.
 
 ## 1. Set up Python
 ```sh
@@ -41,8 +41,16 @@ The library with the most modules found is the one that was linked (`CW32` is si
 modules are in both, so expect both numbers above zero. The printed address range is mostly library; your work is before it. Do the
 same for class libraries such as OWL or MFC if the program used one.
 
+Then save the names. The later steps use this file. Give the startup object too (`C0X32.OBJ` for a console program, `C0W32.OBJ` for a windowed one):
+```sh
+$PYTHON -I tools/find_in_exe.py program.exe --names names.json ~/.wine-bc5/drive_c/BC5/LIB/C0X32.OBJ ~/.wine-bc5/drive_c/BC5/LIB/CW32.LIB
+```
+
 ## 5. Find the functions
-Open the exe in Ghidra (free) and let it analyse. Export or note the start and end of each function. Know its usual mistakes:
+```sh
+$PYTHON -I tools/find_functions.py program.exe --names names.json --to 0x4012b4 --csv functions.csv
+```
+`--to` is where the library begins (step 4). Also open the exe in Ghidra (free): you need it to read the code. Compare the two lists. Usual mistakes:
 - An empty function is one byte (`ret`). It is often joined to its neighbour.
 - Constants and jump tables can follow a function. They are not code.
 - Functions that are only called through a pointer or a vtable may be missing.
@@ -68,7 +76,7 @@ the time would have. Types matter more than style: signed or unsigned, `int` or 
 
 ## 8. Compare
 ```sh
-$PYTHON -I tools/try_func.py mine.cpp '@clampTo$qiii' program.exe 0x4011b8 32 \
+$PYTHON -I tools/try_func.py mine.cpp '@clampTo$qiii' program.exe 0x4011d4 30 \
     --bcc tools/wine/bcc32 --flags "-5 -O2 -k- -x-"
 ```
 The arguments are: your file, the function's name as Borland spells it, the exe, the address, and the size there. A plain wrong name
@@ -86,7 +94,7 @@ Work only on the **first** difference; later ones often come from it. Then look 
 | extra `pop`/`ret` in the middle | early `return` in the original, or the reverse |
 | `jl` against `jb` | signed against unsigned |
 | the frame size (`sub esp, N`) differs | a local variable too many or too few |
-| all equal, other registers | read `REGISTERS.md`: count the uses, then change a declaration, a temporary variable or an inline |
+| all equal, other registers | read `REGISTERS.md`: count the uses, then change the order of declarations, a temporary variable or an inline; `tools/try_many.py` tries the spellings you mark |
 
 Try two to four spellings at a time. **Stop after two rounds that do not move the first difference.** Write down what you tried and go
 to the next function. Some functions depend on compiler state that you cannot see yet; they often solve themselves when the
@@ -94,23 +102,22 @@ rest of the file is there. An almost equal function counts as zero.
 
 ## 10. Link
 Matched functions prove little until they are linked. To link before everything is written, the rest of the program is cut out of
-the exe as object files ("delinking"):
+the exe as object files ("delinking"). One tool does it all: it cuts, links and compares.
 ```sh
-$PYTHON -I tools/delink.py program.exe rest.json rest.obj
+$PYTHON -I tools/relink.py project.json --ilink tools/wine/ilink32
 ```
-`rest.json` lists the ranges and names (run the tool without arguments for the format). You work the numbers out like this:
-- **Code range:** from the function list. An object file is one run of code; cut only at function starts.
-- **Data range:** the addresses its code uses. Objects lie in the same order in code and in data.
-- **Names:** the tool prints every address that has no name yet. Name it and run again.
+`project.json` lists the objects and their address ranges (`example/project.json` is one; the tool without arguments explains it). Go in this order:
+1. **One object** for all of the program's own code, nothing of yours. The code range comes from step 5. The data range begins where the startup
+   object's data ends (`find_in_exe.py program.exe C0X32.OBJ` prints it) and ends where the library's data begins. This must link and give `IDENTICAL`
+   or `EQUAL EXCEPT FOR THE ORDER OF .reloc`. If not, a range or a library is wrong; the tool names what it misses.
+2. **Split it** at the places where one source file ends and the next begins. Objects lie in the same order in code and in data.
+3. **Give a piece an `"obj"`** when all its functions match. `find_in_exe.py program.exe mine.obj` prints where its data lies.
 
-Then link with a response file and compare whole exes:
-```sh
-tools/wine/ilink32 @link.rsp
-$PYTHON -I tools/cmp_exe.py program.exe mine.exe
-```
-`example/relink.sh` shows a complete response file. Use one even for a small link: on the command line ILINK32 drops an object. If the
-first difference is early in `.text`, some function has the wrong *length* and everything after it moved. Fix lengths first.
-Our single-object delinker is enough for small programs. For a large one you will have to extend it (`MATCHING_METHOD.md` sections 3 and 4).
+When the result differs, the last line names the first function that moved. The cause is just before it, mostly a function of the wrong
+*length*. Fix lengths first.
+
+If you link by hand, use a response file (`link.rsp` in the output folder is one): on the command line ILINK32 drops an object. For a program of
+hundreds of files you may have to extend the tools (`MATCHING_METHOD.md` sections 3 and 4).
 
 ## 11. Count honestly
 Count **bytes of functions that are identical in a passing link**, divided by the bytes you have to write (without library code). Do not

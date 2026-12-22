@@ -9,6 +9,7 @@ int main()
    int area = boxArea(&b);
    printf("area %d (%s)\n", area, sizeName(area));
    printf("sum %d, clamped %d\n", sumPositive(numbers, 5), clampTo(area, 0, 100));
+   printf("spread %d\n", spread(numbers, 5));
    printf("average %f, calls %d\n", average(weights, 3), gCalls);
    return 0;
 }

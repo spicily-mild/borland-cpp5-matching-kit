@@ -1,0 +1,12 @@
+{
+ "exe": "out/target.exe",
+ "names": "out/names.json",
+ "startup": "c0x32.obj",
+ "libs": "import32.lib cw32.lib",
+ "libdir": "C:\\BC5\\LIB",
+ "resources": "from-exe",
+ "objects": [
+  {"name": "main",   "code": ["0x401108", "0x4011b4"], "data": ["0x40a0e8", "0x40a15c"]},
+  {"name": "shapes", "code": ["0x4011b4", "0x4012b4"], "data": ["0x40a15c", "0x40a16c"], "obj": "out/mine/shapes.obj"}
+ ]
+}

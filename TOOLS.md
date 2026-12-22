@@ -1,23 +1,50 @@
 # Tools
 
-## Added in December 2026 (`kit-2`)
-All were run on the worked example on 2026-12-21, with Borland C++ 5.02 under Wine 9.0. That is a small program: treat them as tested on
-small programs only. Run them with `python3 -I`; without arguments they print their usage.
+## Which tool for which step
+| step | tool |
+|---|---|
+| Who made this exe? | `identify.py` |
+| Which part is Borland's library, and what are its names? | `find_in_exe.py` with a `.LIB`, `--names` |
+| Where do the functions start? | `find_functions.py` |
+| Which switches? | `calibrate.py` |
+| Is my function right? | `try_func.py` (compiles and compares), `funcdiff.py` (compares an object you have), `objdis.py` (shows an object) |
+| Only the registers differ | `try_many.py` |
+| Build the whole exe from my part and the rest | `relink.py` (uses `delink.py`, `exe_to_res.py`, `cmp_exe.py`) |
 
-| file | what it does | result on the example |
+## The tools of the second edition (December 2026)
+Run them with `python3 -I`; without arguments they print their usage and an example. All were run on 2026-12-21 with Borland C++ 5.02 under
+Wine 9.0. **Example** is the program in `example/`. **Zoo** is a second test program, written for this test and not in the kit: four C++ files with
+virtual functions, a template, exceptions, static constructors, two kinds of `switch`, a callback and resources. **Large** is the 3 MB
+exe of a private project, of which nothing is shown here.
+
+| file | what it does | tested |
 |---|---|---|
-| `identify.py EXE` | compiler release and linker from header fields and strings | 1996 banner, ILINK32 3 of 3 signs: correct |
-| `find_in_exe.py EXE OBJ\|LIB ..` | address of each compiled function; or how many library modules are in the exe, and where | 5 of 5 functions of the right source found, 4 of 5 of the wrong one; `CW32.LIB` 108 of 942 modules, `CW32MT.LIB` 87 of 955 (linked: `CW32.LIB`). `IMPORT32.LIB` always gives 0: its modules hold no code |
-| `calibrate.py EXE SRC .. --bcc CMD` | tries switch sets, counts functions found in the exe | the true set is in the first place, shared with two sets that these functions cannot tell apart |
-| `delink.py EXE SPEC.json OUT.obj` | cuts one object out of an exe, ready to link again (needs capstone) | `main.obj` cut out, linked with the matched `shapes.obj`: exe identical |
-| `cmp_exe.py EXE EXE` | compares two exes, skips the bytes ILINK32 leaves unset | `IDENTICAL`, 80 and 87 unset bytes skipped in two runs; with one function 4 bytes short: `DIFFERENT` |
-| `omf_write.py` | module used by `delink.py`: writes Borland object records | through `delink.py` |
-| `wine/bcwine`, `wine/bcc32`, `wine/ilink32` | run the Borland tools under Wine | used for everything above |
+| `identify.py EXE` | compiler release and linker from header fields and strings | example: 1996 banner, ILINK32 3 of 3 signs: correct |
+| `find_in_exe.py EXE OBJ\|LIB ..` | address of each compiled function, and where the object's data lies; or how many library modules are in the exe, and where | example: `CW32.LIB` 108 of 942 modules, `CW32MT.LIB` 87 of 955 (linked: `CW32.LIB`). `IMPORT32.LIB` always gives 0: its modules hold no code |
+| `find_in_exe.py EXE --names FILE C0X32.OBJ LIB ..` | names and addresses of all library functions and variables in the exe, of imported functions and of `_main` | zoo: 400 names; 319 of them are in the linker's map, all 319 with the same address (the others, mostly imports, are not in the map) |
+| `find_functions.py EXE` | all function starts and sizes, without another program | example and zoo: every function of the program itself found. Zoo with library: 243 of 244 public functions. Large: 13,440 of 13,849 (97%) in 45 seconds. A start marked `call` is sure; of the `pointer` ones 84% and of the `gap` ones 66% were names in the map of the large exe; the rest are static functions, catch blocks and data |
+| `calibrate.py EXE SRC .. --bcc CMD` | tries switch sets, counts functions found in the exe | example: the true set is in the first place, shared with two sets that these functions cannot tell apart |
+| `try_many.py MARKED.cpp SYM EXE ADDR SIZE` | compiles every combination of the spellings you mark, ranks them, keeps the best | example: 4 combinations, 2 different results, the right one first |
+| `relink.py PROJECT.json` | cuts everything you have not written out of the exe, links it with your objects, compares, and names the function that moved first | example: IDENTICAL with `main` cut out, and with everything cut out. Zoo: eight mixtures of own and cut-out files: equal except for the order of `.reloc` (31 to 169 bytes); all four files own: IDENTICAL. **Not tried on a large exe** |
+| `delink.py EXE SPEC.json OUT.obj` | the cutting alone, one object, with all names given by you | used by `relink.py`; its own command line was only used on the example's first edition |
+| `exe_to_res.py EXE OUT.res` | the resources of an exe as a `.res` file | zoo (version, strings, raw data): exe linked with it IDENTICAL. Icons and dialogs not tried |
+| `cmp_exe.py EXE EXE [--map MAP]` | compares two exes, skips the bytes ILINK32 leaves unset, says when only the order in `.reloc` differs | through `relink.py` |
+| `omf_write.py` | module: writes Borland object records; takes inline functions out of an object that another one already holds | through `relink.py` |
+| `wine/bcwine`, `wine/bcc32`, `wine/ilink32`, `wine/brcc32` | run the Borland tools under Wine | used for everything above |
 
-`delink.py` and `omf_write.py` are simplified from the private project's delinker, which rebuilt a retail exe of several megabytes. The
-simplified form has not been used on a large exe. Not in it: startup and exit tables, communals, keep-references for objects nobody uses.
-`find_in_exe.py`, `calibrate.py`, `identify.py` and `cmp_exe.py` were written new for the kit.
-`try_func.py` now also accepts a relative path for `--bcc`.
+On Windows the wrappers in `wine/` are not needed: put the compiler's `BIN` folder in `PATH` and use `--bcc bcc32` and `--ilink ilink32`. The
+example has `.bat` files. **Neither has been tried on Windows.**
+
+What we met while testing (5.02 only):
+- `brcc32` under Wine wrote an EMPTY `.res` (32 bytes) without any error when a folder in the path began with a dot (`.cache`). Move the files.
+- ILINK32 adds 2 to the priority byte of every `_EXIT_` record (static destructors); `_INIT_` records stay as they are: 6 of 6 records
+  whose object we could compare. `relink.py` takes the 2 off when it cuts.
+- When an inline function is taken out of an object by giving it length 0, ILINK32 can give no room to another one that was kept (seen once).
+  `omf_write.py` takes the entries out and renumbers the rest.
+
+Limits of `relink.py`: the exe needs its `.reloc` section; TLS variables are not handled; while something is cut out, the order in `.reloc` can differ.
+`delink.py` is simplified from the private project's delinker, which rebuilt a retail exe of several megabytes; the simplified form has
+not been used on one.
 
 ## Copied (in `tools/`; adapted from a private project; paths are arguments)
 Python 3 standard library plus `capstone` (`pip install capstone`). Run with `python3 -I`. They read objects and exes only.
@@ -45,6 +72,9 @@ the run's command and counts were not recorded):
 - dropped: the type-descriptor check (needs the project's RTTI table: it compared each `dynamic_cast`/`typeid` descriptor
   reference with the target's dword, gate 800 references, 0 false alarms; worth rebuilding from your exe's RTTI), and the
   automatic placement of a function by name.
+- `funcdiff.py` (2026-12-21): when the text is equal, the bytes outside addresses are compared too, so a jump to another place is found; the
+  byte table of a sparse `switch` is shown as a table, not as code. Old against new on 531 matched functions: 530 the same, one (such a
+  `switch`) now correctly equal.
 - added: functions in communals (virtual segments) can be named as the symbol (bcc32 5.3 puts every function there).
 - `try_func.py` default flags are the private project's calibrated switches; pass your own with `--flags` or `$BCC_FLAGS`.
 
@@ -79,9 +109,7 @@ Not verified in the kit form: 16-bit-only segments, objects from compilers other
   compares the functions named in the target against a second size estimate (source function count, symbols of another
   build) and flags files whose range probably ends early: on the files already matched, 34 of 45 truly-short ranges were
   flagged, 2 of 93 false flags; a hint list, not a size.
-- **Delinker and relink**: cut the target exe into OMF objects around the matched
-  files, link everything with ILINK32, compare with the masks of OBJECT_AND_LINKER_QUIRKS.md L5. Its devices for O3, O3b and
+- **The private delinker**: as `relink.py`, for some thousand objects, with the masks of OBJECT_AND_LINKER_QUIRKS.md L5. Its devices for O3, O3b and
   mid-dword data are described in MATCHING_METHOD.md section 3.
-- **Variant scorer and permuter**: write spellings from a template, compile
-  each, score strictly, print one table.
-- **RTL module scan** and **calibration**: TOOLCHAIN_IDENTIFICATION.md sections 3 and 4.
+- **Permuter**: makes spellings by itself from many kinds of rewriting. `try_many.py` does the same with spellings that you choose.
+- **Reloc order simulator**, **object merger**, **communal data repair**: for the last bytes of a link with many objects.

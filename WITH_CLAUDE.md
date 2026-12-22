@@ -11,7 +11,7 @@ report a success that is not one. So the rule for this route is: **the tools dec
    cp -r kit/claude/. .
    ```
 3. Fill in the places marked `<...>` in `CLAUDE.md`, and make `STATUS.md` with three headings: Done, Now, Next.
-4. Start `claude` in that folder and ask for one small thing: "Match the function at 0x4011b8, 32 bytes."
+4. Start `claude` in that folder and ask for one small thing: "Match the function at 0x4011d4, 30 bytes."
 
 Keep the exe, the compiler and listings out of any public repository.
 

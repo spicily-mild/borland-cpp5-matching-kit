@@ -6,6 +6,7 @@ description: Find out which Borland compiler, linker, run-time library and switc
 
 1. `python -I kit/tools/identify.py EXE`. No Borland banner or marker: say so and stop. Do not use the time stamp.
 2. `python -I kit/tools/find_in_exe.py EXE CW32.LIB CW32MT.LIB` (full paths). Most modules found = the linked library. Note its range.
+   With `--names FILE` it also names the library functions; `kit/tools/find_functions.py EXE` lists where functions start.
 3. Read three small functions. Arguments in `eax`, `edx`, `ecx`: `-pr`. A frame that is not needed: `-k` or no optimisation. Starts not at
    multiples of 4: no `-O2`.
 4. Get source you trust: public source of a library inside the exe, or tiny functions whose C++ is beyond doubt. Never use source that
