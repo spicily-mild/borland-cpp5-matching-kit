@@ -9,6 +9,10 @@ and linked with TLINK32. Most of what follows is about bcc32 5.02 code generatio
 linker notes were measured on ILINK32 and say where TLINK32 was not measured. **All codegen entries are bcc32 5.2; 5.0
 and 5.01 codegen is not measured.**
 
+Cross-project contributions are welcome, but they are kept separate from the measurements above: each one names its
+compiler tree, evidence scope, and what was not measured. A TLINK32-linked target from another project is in
+`TOOLCHAIN_IDENTIFICATION.md` section 8, and section 5 records where a free 5.5.1 tree came from and how to check it.
+
 ## Files
 | file | read it when |
 |---|---|

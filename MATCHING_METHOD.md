@@ -114,3 +114,54 @@ import thunks, library data.
 - A separate "from source" figure counts the bytes of every matched object's text and data ranges in the link (it also
   includes padding, communals and merged small functions, so it differs a little from the status-table figure); report
   both with their names, never mix them.
+
+## 6. Cross-project verification gotchas
+
+These checks came from a second Borland project. They are verification aids; none of them creates a new matching
+tier or overrides the integrated-link proof in section 4.
+
+### 6.1 PE export ordinals
+
+Borland export name pointers are ordered by name, while the ordinal table maps a name index to an index in the export
+address table. Read each row as:
+
+```text
+name = names[i]
+ordinal = ords[i]
+rva = functions[ordinal]
+```
+
+Using `ords[i]` as a name index rotates function bodies even though the resulting RVAs and digests can still look
+plausible. When attributing an RVA to an export, check the ordinal table explicitly and keep the raw name index and
+function-table index distinct in the evidence record. The target in TOOLCHAIN_IDENTIFICATION.md section 8 has a single
+export, so in practice this bites when you hash your own probe DLL, not the target: a rotated index still yields
+plausible RVAs and digests.
+
+### 6.2 Boundary evidence: caller, ret, padding
+
+Do not treat all function-boundary evidence as equal.
+
+- Strong: an instruction-aligned direct `E8` caller at the candidate start, with the call target and extent agreeing
+  with the inventory.
+- Weaker but real: NOP padding ending exactly at the committed length, followed by a single decoded `ret` at that
+  length.
+- A decoder must treat `C2 imm16` as a valid `ret` boundary, not only `C3`. A first-`ret` hasher that searches for the
+  byte `C3` works until a body ends `C2 imm16`; it then truncates the window, which yields a wrong digest rather than a
+  merely different one. Decode the instruction stream and stop at the first `C3`, `C2`, `CB` or `CA`, including
+  `66`-prefixed and x87 bodies.
+
+Record which kind of evidence was seen. Never label padding-only evidence as caller-backed, and never let either kind
+replace a strict compare or an integrated link.
+
+### 6.3 Repeated digests
+
+Identical byte bodies at different RVAs are legitimate for trivial leaves and wrappers. Counting must deduplicate by
+target range or unit identity, not by digest alone. A digest collision between two distinct RVAs is evidence that the
+bodies are the same shape, not that the later RVA is a duplicate row to discard. The target in TOOLCHAIN_IDENTIFICATION.md
+section 8 is the extreme case: four digests cover 131 regions, because the 5-byte empty frame alone occurs at 61 of them.
+
+### 6.4 Evidence tiers across projects
+
+Another project may publish `byte_equal`, `flagged`, `debt`, or `functional` separately. Keep the vocabulary explicit:
+a lenient `SAME-SHAPE`, a diagnostic `-S` result, a `functional` explanation, or an informational flag is never a source
+match. "Almost right counts as zero" remains the rule.
