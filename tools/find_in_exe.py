@@ -125,7 +125,7 @@ def main(a):
                     elif t != '_TEXT': seg[t][v] += 1
             for t, c in sorted(seg.items()):
                 if not all(pe.base <= x < pe.base + pe.size_of_image for x in c): continue
-                print('  its %s starts at %s' % (t, '0x%x' % list(c)[0] if len(c) == 1 else 'different places (%s): one of the functions found is a look-alike' % ', '.join('0x%x' % x for x in c)))
+                print('  its %s is at %s' % (t, '0x%x-0x%x' % (list(c)[0], list(c)[0] + o.seglen.get(t, o.communals.get(t, 0))) if len(c) == 1 else 'different places (%s): one of the functions found is a look-alike' % ', '.join('0x%x' % x for x in c)))
                 if len(c) == 1:
                     for n, (s, off) in o.publics.items():
                         if s == t: votes[n][list(c)[0] + off] += 1

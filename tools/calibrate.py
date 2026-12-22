@@ -16,19 +16,23 @@ EXTRA = ['', '-k', '-k-', '-O1', '-Od', '-O-i', '-x', '-x-', '-a1', '-a4', '-a8'
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('exe'); ap.add_argument('src', nargs='+'); ap.add_argument('--bcc', default=os.environ.get('BCC32', 'bcc32'))
 ap.add_argument('--base'); ap.add_argument('--sets'); ap.add_argument('-I', action='append', default=[])
+if '--base' in sys.argv[:-1]: k = sys.argv.index('--base'); sys.argv[k:k + 2] = ['--base=' + sys.argv[k + 1]]
 a = ap.parse_args(); pe = B.PE(a.exe)
 sets = [l.strip() for l in open(a.sets) if l.strip()] if a.sets else [(a.base + ' ' + e).strip() for e in EXTRA] if a.base else SETS
-bcc = os.path.abspath(a.bcc) if os.path.exists(a.bcc) else a.bcc; rows = []
+bcc = os.path.abspath(a.bcc) if os.path.exists(a.bcc) else a.bcc; rows = []; why = ''
 for s in sets:
     ok = tot = size = 0; err = ''
     for src in a.src:
         t = tempfile.mkdtemp()
         try:
-            shutil.copy(src, t); name = os.path.basename(src)
+            name = os.path.basename(src)
             inc = ['-I' + os.path.abspath(i) for i in [os.path.dirname(src) or '.'] + a.I]
-            subprocess.run([bcc, '-c', *s.split(), *inc, name], cwd=t, capture_output=True)
+            if not os.path.exists(src): sys.exit('no such source file: ' + src)
+            shutil.copy(src, t)
+            try: r = subprocess.run([bcc, '-c', *s.split(), *inc, name], cwd=t, capture_output=True)
+            except OSError as e: sys.exit('cannot run the compiler %s: %s (give it with --bcc)' % (bcc, e.strerror))
             obj = [f for f in os.listdir(t) if f.lower().endswith('.obj')]
-            if not obj: err = ' (did not compile)'; continue
+            if not obj: err = ' (did not compile)'; why = r.stdout.decode('latin-1')[-300:]; continue
             for n, ln, h in F.find_functions(pe, os.path.join(t, obj[0])):
                 if h is None: continue
                 tot += 1
@@ -37,3 +41,4 @@ for s in sets:
     rows.append((ok, size, tot, s or '(no switches)', err))
 print('found  bytes  switches')
 for ok, size, tot, s, err in sorted(rows, key=lambda r: (-r[0], -r[1])): print('%2d/%-3d %5d  %s%s' % (ok, tot, size, s, err))
+if not any(r[2] for r in rows): sys.exit('nothing compiled with any set. The last message:\n' + why)

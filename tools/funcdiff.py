@@ -14,9 +14,11 @@ usage: python3 -I funcdiff.py OBJ SYMBOL-SUBSTRING EXE ADDR [SIZE] [-C N] [-s|-S
   Trailing 0xCC/0x90/0x00 are stripped on both sides (functions are dword-padded).
   Alignment is on normalised text: fixup bytes zeroed on the compiled side; on the target side immediates and displacements
   that fall inside the image (base .. base+SizeOfImage) are replaced; branch and call targets are not compared. So relocation
-  and layout do not show as differences, and neither does a WRONG call or data target: a link checks those.
+  and layout do not show as differences, and neither does a WRONG call or data target: a link checks those. When the text is
+  equal, the bytes outside addresses are compared too, so a jump to another place in the function is found.
   A switch jump table (the dwords after `jmp [reg*4+table]`) is one line `jumptable N entries abc..`: each letter is the
   position of that case's code among the distinct targets, so a different pattern means the cases are in another source order.
+  A sparse switch has a table of single bytes before it, shown as one line `bytetable`.
   -C N     lines of context around each hunk (default 2)
   -s       structural: also ignore which stack slot a local is in (`[ebp - N]`, `[esp + N]`, the frame size)
   -S       as -s, and ignore which general register is used (ebp included)
@@ -61,6 +63,10 @@ def disasm(md, b, base, fixups=(), rawb=None, fbase=0):
         out.append((i.address, i.mnemonic, i.op_str, fx or False))
         if i.mnemonic == 'jmp' and re.search(r'\[e..\*4', i.op_str):          # switch: the table follows the jmp
             n, tg = 0, []
+            src = b if rawb is None else rawb; at = i.address - base + i.disp_offset
+            skip = int.from_bytes(src[at:at + 4], 'little') - (base if rawb is None else fbase) - o if i.disp_offset else 0
+            if 0 < skip <= 256 and o + skip < len(b):                         # a sparse switch: one byte per value comes first, then the addresses
+                out.append((base + o, 'bytetable', bytes(src[o:o + skip]).hex(' '), False)); o += skip
             while o + 4 * n + 4 <= len(b):
                 k = o + 4 * n
                 if rawb is not None:
@@ -78,7 +84,7 @@ def disasm(md, b, base, fixups=(), rawb=None, fbase=0):
     return out
 
 def norm(m, ops, fx, structural, lo, hi):
-    if m == 'jumptable': return m + ' ' + ops
+    if m in ('jumptable', 'bytetable'): return m + ' ' + ops
     if m.startswith('j') or m == 'call': return m + ' L'
     if structural:
         ops = SLOT.sub(lambda x: x.group() if x.group(1) == 'ebp' and x.group(2) != '-' else '[SLOT]', ops)
@@ -145,6 +151,15 @@ def compare(obj_path, sym, exe_path, addr, size=None, structural=0, ctx=2, slots
                                                   '%+d' % (rs[0][0][1] - sa[1]) if rs[0][0][0] == sa[0] else '', pair[sa]['at']))
         return out, na == nb, 100 * sm.ratio()
     groups = list(sm.get_grouped_opcodes(ctx))
+    if not groups and not structural:                                 # equal text can still hide another jump target or another encoding
+        inner = lambda t, base, n: t[1] == 'call' or t[1].startswith('j') and t[1] != 'jumptable' and t[2].startswith('0x') and not base <= int(t[2], 16) < base + n
+        ends = lambda L, base, n: [x[0] - base for x in L[1:]] + [n]
+        for x, y, xe, ye in zip(A, B, ends(A, 0, len(cb)), ends(B, addr, len(ret))):
+            if x[1].endswith('table') or y[1].endswith('table') or inner(x, 0, len(cb)) or inner(y, addr, len(ret)): continue
+            u, v = x[0], y[0] - addr
+            if xe - u != ye - v or any(cb[u + k] != ret[v + k] for k in range(xe - u) if u + k not in mask):
+                out.append('equal text, but the bytes of this instruction differ (another jump target, or another encoding):')
+                out.append('! %5x  %-38s | %5x  %s' % (x[0], x[1] + ' ' + x[2], y[0], y[1] + ' ' + y[2])); return out, False, 99.9
     if not groups:
         out.append('identical after normalisation'); return out, True, 100.0
     fmt = lambda t: ' ' * 45 if not t else '%5x  %-38s' % (t[0], (t[1] + ' ' + t[2])[:38])
@@ -165,7 +180,8 @@ def main(argv):
     if '-C' in argv: k = argv.index('-C'); ctx = int(argv[k + 1]); del argv[k:k + 2]
     if argv and argv[0] in ('-h', '--help'): print(__doc__); return 0
     if len(argv) < 4: sys.exit(__doc__)
-    size = int(argv[4], 0) if len(argv) > 4 else None
+    try: size = int(argv[4], 0) if len(argv) > 4 else None; int(argv[3], 16)
+    except ValueError: sys.exit('the address or the size is not a number')
     lines, same, _ = compare(argv[0], argv[1], argv[2], int(argv[3], 16), size, structural, ctx, slots)
     print('\n'.join(lines))
     return 0 if same else 1

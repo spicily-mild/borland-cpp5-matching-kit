@@ -58,28 +58,30 @@ class Object:
 
 def own_names(pe, o, names):
     """Names and addresses that one of your objects gives. -> [(start, end)] pad bytes after its segments"""
+    r4 = lambda x: (x + 3) // 4 * 4
     pads, used, base = [], [], {KIND[k][0]: v[0] for k, v in o.range.items()}
     for k, (seg, cls) in KIND.items():
         n = o.obj.seglen.get(seg, 0)
         if n and k not in o.range: sys.exit('%s has %d bytes of %s, but the project gives it no "%s" range (find_in_exe.py prints where it starts)' % (o.path, n, seg, k))
         if k not in o.range: continue
         lo, hi = o.range[k]
-        r4 = lambda x: (x + 3) // 4 * 4
         com = sum(r4(o.obj.communals[c]) for c, s in o.obj.communal_seg.items() if s == seg)      # inline functions, vtables, type data
         if com:                                                          # an earlier object may already have some of them
             if not r4(n) <= r4(hi - lo) <= r4(n) + com: print('%s: %d to %d bytes of %s, the range has %d: everything after it will move' % (o.name, r4(n), r4(n) + com, seg, hi - lo))
         elif r4(n) != r4(hi - lo): print('%s: %d bytes of %s, the range has %d: everything after it will move' % (o.name, n, seg, hi - lo))
         else: pads.append((lo + n, lo + (n + 3) // 4 * 4))
     code, mask = bytes(o.obj.data.get('_TEXT', b'')), o.obj.mask.get('_TEXT', set())
+    after = base.get('_TEXT', 0)                                         # where the next function must start, going by the last one placed
     for name, a, b in o.obj.functions():
+        full = r4(b) - a
         while b > a and code[b - 1] in (0x90, 0) and b - 1 not in mask: b -= 1
         at = base['_TEXT'] + a; m = {i - a for i in mask if a <= i < b}
         same = lambda v: all(x == y for i, (x, y) in enumerate(zip(code[a:b], pe.read(v, b - a))) if i not in m)
         if not same(at):
             h = [x for x in F.search(pe, code[a:b], m) or [] if o.range['code'][0] <= x < o.range['code'][1]]
-            if len(h) != 1: print('%s: %s differs from the exe' % (o.name, name)); names.setdefault(name, at); continue
+            if len(h) != 1: print('%s: %s differs from the exe (0x%x)' % (o.name, name, after)); names[name] = after; after += full; continue
             at = h[0]
-        names[name] = at
+        names[name] = at; after = at + full
         for kind, t, v in F.targets(pe, o.obj, '_TEXT', a, at, b - a):
             used.append((kind if t not in o.obj.communals else 'seg', t, v))
             if kind == 'ext' and t not in o.obj.communals: names[t] = v

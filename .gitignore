@@ -7,3 +7,9 @@ example/out/
 *.dll
 *.tds
 *.il?
+try_func_obj/
+try_many_out/
+relink_out/
+*.res
+*.RES
+*.map
