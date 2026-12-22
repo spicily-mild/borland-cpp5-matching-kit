@@ -61,6 +61,7 @@ def main(argv):
     argv = list(argv)
     if argv and argv[0] in ('-h', '--help'): print(__doc__); return 0
     bcc = take(argv, '--bcc') or os.environ.get('BCC32', 'bcc32')
+    if '/' in bcc and os.path.exists(bcc): bcc = os.path.abspath(bcc)      # the compiler runs in the source's folder
     flags = take(argv, '--flags') or os.environ.get('BCC_FLAGS', DEFAULT_FLAGS)
     incs = take(argv, '-I', multi=True); out = os.path.abspath(take(argv, '--out') or 'try_func_obj')
     from_parent = '--from-parent' in argv

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run one Borland tool under Wine.   usage: bcwine BCC32.EXE [arguments]
+# WINEPREFIX  folder of the Wine installation (default ~/.wine-bc5)
+# BC5_DIR     where the compiler is inside it, Windows style (default C:\BC5)
+: "${WINEPREFIX:=$HOME/.wine-bc5}"; export WINEPREFIX WINEDEBUG=-all
+: "${BC5_DIR:=C:\\BC5}"
+export WINEPATH="$BC5_DIR\\BIN"
+tool=$1; shift
+exec wine "$BC5_DIR\\BIN\\$tool" "$@"
