@@ -30,8 +30,9 @@ You need: Python 3, `capstone` (a Python disassembler), a Borland compiler you h
 | `GLOSSARY.md` | a word is unknown; also the table of outside tools |
 | `TOOLS.md`, `tools/` | how to call each tool, and how it was tested |
 | `TOOLCHAIN_IDENTIFICATION.md` | which compiler, linker and switches made your exe |
-| `MATCHING_METHOD.md` | comparing, when to stop, linking part of a program, counting progress |
+| `MATCHING_METHOD.md` | comparing, how to search, when to stop, linking part of a program, cutting the rest out of the exe, counting progress |
 | `BORLAND_CODEGEN_QUIRKS.md` | your function differs: look up the first differing instruction |
+| `WHAT_SHOWS.md` | which spellings give the same code; is a stepping pointer yours or the compiler's; two instructions swapped |
 | `REGISTERS.md` | only registers or stack slots differ: how the compiler hands them out |
 | `OBJECT_AND_LINKER_QUIRKS.md` | an object or a link does not come out as expected |
 

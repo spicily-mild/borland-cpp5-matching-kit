@@ -236,3 +236,51 @@ target apart from the bytes ILINK32 leaves unset, with every page of `.reloc` in
   we needed no other compiler for any function.
 - Trying changes one at a time when three were needed (C167).
 - Elaborate checks for small helper scripts. Test the tools whose verdict you rely on, with cases of known result, and leave the rest simple.
+
+## 8. Cutting the rest of the program out of the exe
+You want to prove your first finished file in a real link, but the other files do not exist yet. The answer is a **delinked object**:
+an object file made from the bytes of the exe. Your compiled file, the delinked rest and the original libraries are linked together, and the result must
+be the original exe. After that you replace one piece after another by compiled source. The kit has no tool for this; the private one is made for
+one program. This is what such a tool has to do. All points are from our own work unless marked.
+
+**Do it in this order.** Each step has a clear pass or fail.
+1. *The writer.* Read objects of bcc32, write them again from the parsed fields, compare. Then link two objects written from nothing.
+2. *A program you made yourself.* Link two small files, cut one out of the exe, link it back. You have the true object, so every difference is an error
+   in your tool. Include a virtual class, a static object with a constructor, a string, an uninitialised buffer and an import.
+3. *The target as one object:* everything that is not library code. Pass: equal outside the unset bytes (L5) and the order inside `.reloc`.
+4. *One object per file,* then swap in your compiled files.
+
+**What goes into the object**
+| from the exe | in the object |
+|---|---|
+| code and data bytes of the range | `_TEXT` and `_DATA`, dword-aligned, with the segment names and attributes that bcc32 writes |
+| each entry of `.reloc` inside the range | an absolute fixup. Target inside the object: relative to its own segment. Otherwise: an external name. The addend stays in the data bytes |
+| each `call` or `jmp` to code outside the range | a self-relative fixup. These are **not** in `.reloc`; you find them by disassembly |
+| uninitialised data | `_BSS`, only a length. It starts right after the last initialised data, not at the end of the section in the file |
+| the start-up and exit records at the start of `.data` | `_INIT_` and `_EXIT_` segments of the object whose function they point to. The linker changes the priority of exit records: ours went from 32 to 34 |
+| addresses that other objects use | public names |
+
+**What must stay out,** because the linker makes it or a library brings it: the import jumps and the import table (use the import library), the
+export table, `.reloc`, the TLS directory, the library modules. Resources come from a `.res` file made from the exe.
+
+**What went wrong for us**
+- *A library module too many.* The program had its own `malloc`, `free` and `operator delete`. If the delinked object does not make these names public, the
+  linker takes the library's version as well, and everything after it moves. Look for library functions that call into the program's code.
+- *A second copy of a communal.* A vtable, type descriptor or inline function in the delinked bytes must be public under its **real mangled name**. If it is
+  not, another object that also defines it brings its own copy, and the code moves by the length of that copy. A wrong parameter type in the name is enough.
+- *Type descriptors lie in the code segment,* behind the functions. They are data: do not disassemble them.
+- *The disassembler stops at data in the code.* Skip one byte and go on. Reading data as code did little harm, because only calls to a known function start
+  became fixups.
+- *Library modules matched by chance.* Short modules occur in many places. Accept a match only inside the library's own block, and check it by the
+  addresses of the names it uses.
+- *Fixups sorted by address.* Keep the order of the exe's `.reloc`; the linker writes them in the order it reads them (L4, L4b).
+- *Another output name.* The export table contains the file name, so link under the original name, in another folder.
+- *A shift that was not there.* Our report showed the uninitialised data shifted by the same number in every failed link. The report
+  had a wrong start address. Run every diagnostic on a good link too, once.
+
+**When a link fails,** do not look at the number of different bytes. Compare the addresses in the linker's map with the known ones, in order. The first one that is
+off tells you which object is too long or too short, and the length of the shift is the length of the extra piece.
+
+**Without a delinker** you can still check more than bytes. starsiege-decompilation reads each address operand of a function back from the exe
+and requires that the same name has the same address in all functions (`PROCESS.md` there). This finds a call to the wrong helper without a link. It does
+not find wrong file borders, a wrong link order or a missing object; only the link does.

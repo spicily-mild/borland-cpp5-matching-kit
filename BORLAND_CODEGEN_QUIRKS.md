@@ -35,25 +35,27 @@ Look at the FIRST difference between your code and the target. Read the entries 
 | slots in another order | REGISTERS.md section 6; C150, C26, C44, C22, C47 |
 | the frame (`add esp,-N`) is too large or too small | C150, C33, C28, C53, C63, C136, C10, C159, C168 |
 | the stack arguments are in another order, `ret N` differs | C14, C59, C95, C101, C46 |
+| **Order** | |
+| the same instructions, two of them swapped | WHAT_SHOWS.md section 5; REGISTERS.md section 7; C162, C159 |
 | **Jumps and conditions** | |
 | `jl` against `jb`, `movsx` against `movzx` | signed or unsigned type; C86, C68 |
-| `jle` against `jl`, or the constant is one off | C51, C155, C124 |
+| `jle` against `jl`, or the constant is one off, `dec` before a jump | WHAT_SHOWS.md section 1; C51, C155, C124 |
 | the two arms are in opposite order | C21, C53, C107, C62 |
 | an extra `jmp`, or a jump to a jump | C11, C3, C115, C71, C146 |
 | `setne`/`and` where the target has jumps, or the reverse | C31, C35, C41, C43, C56, C131, C87 |
 | the target tests another register after a call | C144, C98 |
 | `dec`/`sub` chains or a jump table | C30, C40, C42, C64, C77, C83 |
 | **Loads, stores, addresses** | |
-| a member is loaded twice, or only once | C160, C113, C161, C17, C55, C69 |
-| `mov` + `add` against `lea` | C140, C141, C97 |
+| a member is loaded twice, or only once | WHAT_SHOWS.md section 4; C160, C113, C161, C17, C55, C69 |
+| `mov` + `add` against `lea` | WHAT_SHOWS.md section 1; C140, C141, C97 |
 | the value is loaded before the pointer, or the reverse | C139, C138, C149, C157, C145 |
-| a loop steps a pointer where the target has an index, or the reverse | C155, C153, C44, C76, C93, C94, C110 |
+| a loop steps a pointer where the target has an index, or the reverse | WHAT_SHOWS.md section 3; C155, C153, C44, C76, C93, C94, C110 |
 | a struct is copied twice, or through other registers | C20, C31, C37, C148, C158, C27, C94 |
 | temporaries on the stack before a call | C50, C51, C48, C100, C165, C41 |
 | `[reg+N]` or the size given to `new` differs | C9 (class layout, not code) |
 | **Constants and floating point** | |
 | another constant load (`or eax,-1`, `mov` + `inc`, `xor`) | C63, C31, C75, C88, C91 |
-| a float constant differs in the last bits, `fmul` against `fdiv` | C38, C57, C73, C101, C106, C112, C39 |
+| a float constant differs in the last bits, `fmul` against `fdiv` | WHAT_SHOWS.md section 2; C38, C57, C73, C101, C106, C112, C39 |
 | `fsub` against `fsubr`, `fst` + `fstp st(0)` | C76, C78, C114, C54, C35, C29 |
 | extra bytes after the function's last `ret` | C143, C73, C42, C5 |
 | **Calls and missing code** | |
