@@ -88,7 +88,9 @@ Our table (199 functions; base = `-5 -O2 -a4 -f- -ff -k- -x- -pr -Jg -V -P -tWE`
 `-pr`, `-k-`, `-O2`, `-5`, `-x-`, `-a4` were pinned; `-a8`, `-vi`, `-O-b`, `-f`/`-ff`, `-Jg` made no difference on these
 functions. `-V`, `-P` and `-tWE` were kept in the base throughout and not measured one by one. Later, 16 optimiser variants (`-O-e -O-c -O-v -O-l -O-m -O-p -O-g -O-i -Ot -Os -r- -rd -Ox -O1 -O-b -Oi`) on the
 stuck functions: none came closer (`-O-e` changed nothing at all), so the remaining register/frame cases are source or
-compiler state. A first test on independent source (a small tool) gave 8 of 9 functions byte-equal with the same flags; 15 flag
+compiler state. That proved right: later the whole program was linked from source with the unmodified 5.02 compiler, and optimiser switches were
+not the answer for any of these functions. A few files did need other NON-optimiser switches, which we set in the source with `#pragma option`:
+`-x` (exceptions on), `-Jg`, and `-v -vi` (debug information with inlining kept) for two files. So calibrate per file when a whole file refuses to match. A first test on independent source (a small tool) gave 8 of 9 functions byte-equal with the same flags; 15 flag
 variants made the ninth no better and most others worse. Other tool binaries matched a debug configuration instead (flags
 not quoted; 17 of 21 functions).
 
