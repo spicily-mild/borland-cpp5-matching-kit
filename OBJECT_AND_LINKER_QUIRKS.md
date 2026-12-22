@@ -31,6 +31,27 @@ dword-aligned and is padded to a dword (see MATCHING_METHOD.md, partial files).
 | L9 | Every object's `_DATA` contribution starts on a dword even when its SEGDEF asks for byte alignment; the gap is filled with 0x90, where the target has 0 (except after its assembler modules, which have 0x90 there too). LEDATA records of a segment must come in offset order. | measured |
 | L10 | In a very big object (about 1,760 external names and 680 communals) ILINK32 silently left out the DATA of one or two communals and gave their names the address of the next one. Which ones depended only on the number of external names; adding unused names moved or cured it. Check that every communal of a big object is really in the exe. | measured, one object |
 
+### Layout of the whole exe
+Found by [starsiege-decompilation](https://github.com/leechristensen/starsiege-decompilation) (`reference/BORLAND.md` section 4 and `reference/LINK.md` there), in our words. **Not re-tested by us one by one**, but
+our own full link of another build of the same program agrees with a normal run of these rules.
+
+- Sections come in the order `.text`, `.data`, `.tls`, `.rdata`, `.idata`, `.edata`, `.rsrc`, `.reloc`. Uninitialised data is the end of `.data`.
+- In `.text`: the startup object, your objects in link order, then library members in the order they were needed, then the import jumps. One object
+  gives its own code first, then the inline functions and template members it keeps (L2).
+- The gap between two objects in `.text` is filled with `0x90`.
+- `.data` starts with a list of start-up and exit records: one for each object that has global constructors or destructors. A missing global
+  object therefore moves ALL data.
+- The import jumps are grouped by DLL. The order of the DLLs follows the libraries on the link line.
+- Resources are sorted by the linker, so the order of `.res` files does not matter (icons with the same number are renumbered).
+- They report that ILINK32 orders objects by the length of their file names and use names of one fixed length. We saw misordering only with a
+  very long list of names (L6). In a test with five objects and names of 5 to 22 characters the given order was kept [probe]. Names of equal,
+  short length are the safe choice.
+
+### Reading `.reloc` as evidence
+Because of L4b the relocation list says something about the original objects. In our link one page had the right entries in the wrong
+order. Cause: a virtual function that we had written outside the class was `inline` in the original. The code bytes were the same, but as an inline
+it is a communal, so the vtable's fixup names it differently. Writing it as `inline` corrected the page. [measured, 3 classes]
+
 ## 3. Toolchain history
 T1: the RTL banner string identifies the release (TOOLCHAIN_IDENTIFICATION.md). Builds of one product made months apart can
 come from different releases (a pre-release build of the same product, 1998 banner, is bcc32 5.3; the target, 1996

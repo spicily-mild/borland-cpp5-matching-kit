@@ -32,6 +32,7 @@ You need: Python 3, `capstone` (a Python disassembler), a Borland compiler you h
 | `TOOLCHAIN_IDENTIFICATION.md` | which compiler, linker and switches made your exe |
 | `MATCHING_METHOD.md` | comparing, when to stop, linking part of a program, counting progress |
 | `BORLAND_CODEGEN_QUIRKS.md` | your function differs: look up the first differing instruction |
+| `REGISTERS.md` | only registers or stack slots differ: how the compiler hands them out |
 | `OBJECT_AND_LINKER_QUIRKS.md` | an object or a link does not come out as expected |
 
 ## How far to trust it
