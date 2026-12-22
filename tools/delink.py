@@ -19,7 +19,7 @@ the run and is printed. The exe must still have its .reloc section. Needs capsto
 Limit: one object at a time; startup/exit tables (_INIT_, _EXIT_) and communals are not cut out by this command line."""
 import sys, os, struct, collections, json, bisect
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import omf_write as omf
+import omf_write as omf, borland_omf
 
 class Seg:
     def __init__(self, name, cls, attr, start, length, bss=False, nodis=(), records=None, sweep=None):
@@ -38,7 +38,7 @@ class Seg:
 
 class PE:
     def __init__(self, path):
-        self.d = open(path, 'rb').read(); d = self.d
+        self.d = borland_omf.read_exe(path); d = self.d
         pe = struct.unpack_from('<I', d, 0x3c)[0]; n = struct.unpack_from('<H', d, pe + 6)[0]; opt = struct.unpack_from('<H', d, pe + 20)[0]
         self.base = struct.unpack_from('<I', d, pe + 52)[0]; self.pe = pe
         self.secs = []
@@ -46,8 +46,8 @@ class PE:
             o = pe + 24 + opt + 40 * i; nm = d[o:o + 8].rstrip(b'\0').decode()
             vs, va, rs, rp = struct.unpack_from('<IIII', d, o + 8); self.secs.append((nm, self.base + va, vs, rp, rs))
         ra, rsz = struct.unpack_from('<II', d, pe + 24 + 96 + 5 * 8)
-        rp = next(s[3] for s in self.secs if s[0] == '.reloc'); self.relocs = []; pos = rp
-        while pos < rp + rsz:
+        rp = next((s[3] for s in self.secs if s[0] == '.reloc'), 0); self.relocs = []; pos = rp
+        while rp and pos < rp + rsz:
             pg, bs = struct.unpack_from('<II', d, pos)
             if bs < 8: break
             for k in range((bs - 8) // 2):
@@ -73,7 +73,7 @@ class PE:
         """File offsets of the bytes ILINK32 leaves uninitialised (leaked linker memory; they differ between links of the same
         objects whenever the objects' other content differs): the PE timestamp, the relocation/line-number pointer fields of every
         section header (12 bytes each), TimeDateStamp + ForwarderChain of every import descriptor (8 bytes each), and the pad byte after
-        every odd-length DLL / import name."""
+        every odd-length DLL / import name. Also the time stamp in every resource folder (the time of the link)."""
         d, pe = self.d, self.pe; n = struct.unpack_from('<H', d, pe + 6)[0]; opt = struct.unpack_from('<H', d, pe + 20)[0]
         m = set(range(pe + 8, pe + 12))
         for i in range(n):
@@ -96,6 +96,13 @@ class PE:
                         if (n - e - 2 + 1) % 2: m.add(n + 1)                 # pad byte after an odd-length import name
                     k += 1
                 o += 20
+        ra = struct.unpack_from('<I', d, pe + 24 + 96 + 16)[0]                # resource folders: the time of the link
+        root = off(ra) if ra else None; todo = [root] if ra else []
+        while todo:
+            o = todo.pop(); m.update(range(o + 4, o + 8))
+            for i in range(sum(struct.unpack_from('<HH', d, o + 12))):
+                e = struct.unpack_from('<I', d, o + 20 + 8 * i)[0]
+                if e & 0x80000000: todo.append(root + (e & 0x7fffffff))
         return m
     def section(self, name): return next(s for s in self.secs if s[0] == name)
 
@@ -249,7 +256,10 @@ def delink_tu(pe, name, segments, ext_syms, publics, warnings=None, exports=(), 
 def main(a):
     if len(a) != 3: sys.exit(__doc__)
     num = lambda x: int(x, 0) if isinstance(x, str) else x
-    pe = PE(a[0]); j = json.load(open(a[1]))
+    pe = PE(a[0])
+    if not pe.relocs: sys.exit('%s has no .reloc section: without it nobody knows which numbers are addresses, and it cannot be delinked' % a[0])
+    try: j = json.loads(borland_omf.read_file(a[1]))
+    except ValueError as e: sys.exit('%s is not valid JSON: %s' % (a[1], e))
     segs = [Seg(s['name'], s['class'], 0xA9, num(s['start']), num(s['length']), bss=s['class'] == 'BSS',
                 nodis=[(num(x), num(y)) for x, y in s.get('data', [])]) for s in j['segments']]
     warn, miss = [], []

@@ -7,7 +7,8 @@ Prints the header fields and strings that tell the releases apart and what they 
 A field is a hint, not proof: proof is a function you compile yourself that comes out byte-identical."""
 import re, struct, sys
 if len(sys.argv) != 2: sys.exit(__doc__)
-d = open(sys.argv[1], 'rb').read()
+try: d = open(sys.argv[1], 'rb').read()
+except OSError as e: sys.exit('cannot read %s: %s' % (sys.argv[1], e.strerror))
 if d[:2] != b'MZ': sys.exit('not an exe (no MZ)')
 pe = struct.unpack_from('<I', d, 0x3c)[0]
 if d[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', d, pe + 4)[0] != 0x14c: sys.exit('not a 32-bit x86 Windows exe')

@@ -9,8 +9,7 @@ Object model (what bcc32 5.02 writes, as measured in that project):
   - 16-bit record forms 0x98 SEGDEF / 0x90 PUBDEF / 0xA0 LEDATA with 32-bit fixups (0x9D); the 32-bit forms are read too.
   - Segments _TEXT (class CODE), _DATA, _BSS, plus Borland "virtual segments": every COMDEF (0xB0) entry is a communal
     (inline function, template member, vtable, type descriptor) whose bytes come in LEDATA records with segment index
-    0x4000 + n (n = position of the entry in the object's COMDEF list). COMDEF names also take an external index,
-    before the EXTDEF names that follow them.
+    0x4000 + n (n = the entry's external index: COMDEF and EXTDEF names are counted together; bcc32 writes the COMDEFs first).
   - The addend lives in the data bytes. The reader skips a fixup displacement without applying it; the bcc32 5.02
     objects we read had none (measured on our objects only).
   - LIDATA (0xA2 with 16-bit, 0xA3 with 32-bit repeat counts; nested blocks) is expanded, and a FIXUPP that follows it is
@@ -25,14 +24,31 @@ API:
     obj.mask       {seg: set(offsets)}     bytes covered by a fixup
     obj.fixups     [(seg, off, self_rel, kind, target, addend)]   kind 'ext' (target = symbol) or 'seg' (target = seg key)
     obj.publics    {name: (seg, off)}
-    obj.communals  {name: declared length}
+    obj.communals  {name: declared length}; obj.communal_seg {name: the segment the linker puts it in}
     obj.functions(seg='_TEXT') -> [(name, off, end)]   publics of a segment in order; extent runs to the next public
   pe = PE(path)
     pe.base, pe.size_of_image, pe.sections [(name, va, vsize, rawptr, rawsize, characteristics)]
-    pe.read(va, n) -> bytes (b'' outside raw data)
+    pe.read(va, n) -> bytes (b'' outside raw data); pe.relocs(), pe.imports(), pe.entry
   strip_pad(b) -> b without trailing 0xCC / 0x90 / 0x00 (Borland pads functions to a dword)
 """
-import struct
+import struct, sys
+
+def read_file(path):
+    """The bytes of a file, or an exit with a plain message."""
+    try: return open(path, 'rb').read()
+    except OSError as e: sys.exit('cannot read %s: %s' % (path, e.strerror))
+
+def read_exe(path):
+    """The bytes of a 32-bit Windows exe or dll, or an exit that says what the file is instead."""
+    d = read_file(path); pe = struct.unpack_from('<I', d, 0x3c)[0] if d[:2] == b'MZ' and len(d) > 0x40 else 0
+    if d[:2] != b'MZ': sys.exit('%s is not an exe (it does not start with MZ)' % path)
+    if d[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', d, pe + 4)[0] != 0x14c: sys.exit('%s is not a 32-bit x86 Windows exe (a DOS or 16-bit program?)' % path)
+    return d
+
+def check_obj(d, path):
+    if d[:1] in (b'\x80', b'\x82'): return
+    what = 'a library: only find_in_exe.py reads those' if d[:1] == b'\xf0' else 'a COFF object, made by a Microsoft or GNU compiler' if d[:2] == b'\x4c\x01' else 'an exe' if d[:2] == b'MZ' else 'empty' if not d else 'not an object file'
+    sys.exit('%s is no Borland object (OMF); it is %s' % (path, what))
 
 def records(d):
     """-> [(type, body)] (checksum dropped)"""
@@ -72,13 +88,13 @@ def _comdefs(b):
 _LOCW = {0: 1, 1: 2, 2: 2, 3: 4, 4: 1, 5: 2, 9: 4, 11: 6, 13: 4}
 
 class Obj:
-    def __init__(self, path):
-        d = open(path, 'rb').read()
+    def __init__(self, path, data=None):                       # data: the object's bytes, when they are not in a file of their own
+        d = data if data is not None else read_file(path); check_obj(d, path)
         self.lnames = [None]; self.segnames = [None]; self.seglen = {}
         self.data = {}; self.mask = {}; self.fixups = []; self.publics = {}; self.communals = {}
-        self.externs = [None]; virt = [None]; tthreads = {}; cur = None; led = b''
+        self.communal_seg = {}; self.externs = [None]; tthreads = {}; cur = None; led = b''
         def segkey(i):
-            if i >= 0x4000: return virt[i - 0x4000] if i - 0x4000 < len(virt) else 'vseg#%d' % i
+            if i >= 0x4000: return self.externs[i - 0x4000] if i - 0x4000 < len(self.externs) else 'vseg#%d' % i
             return self.segnames[i] if i < len(self.segnames) else 'seg#%d' % i
         def put(seg, off, chunk):
             s = self.data.setdefault(seg, bytearray()); self.mask.setdefault(seg, set())
@@ -101,7 +117,7 @@ class Obj:
                     n = b[k]; self.externs.append(b[k + 1:k + 1 + n].decode('latin-1')); k += 1 + n; _, k = _idx(b, k)
             elif t == 0xB0:                                    # COMDEF (Borland: virtual segments)
                 for nm, dt, L in _comdefs(b):
-                    virt.append(nm); self.externs.append(nm); self.communals[nm] = L
+                    self.externs.append(nm); self.communals[nm] = L; self.communal_seg[nm] = segkey(dt)
             elif tt in (0x90, 0xB6):                           # PUBDEF / LPUBDEF
                 _, k = _idx(b, 0); si, k = _idx(b, k)
                 if si == 0: k += 2
@@ -184,7 +200,7 @@ class Obj:
 
 class PE:
     def __init__(self, path):
-        d = self.d = open(path, 'rb').read()
+        d = self.d = read_exe(path)
         pe = struct.unpack_from('<I', d, 0x3c)[0]
         n = struct.unpack_from('<H', d, pe + 6)[0]; opt = struct.unpack_from('<H', d, pe + 20)[0]
         self.base = struct.unpack_from('<I', d, pe + 52)[0]
@@ -198,6 +214,40 @@ class PE:
             vs, va, rs, rp = struct.unpack_from('<IIII', d, o + 8)
             ch = struct.unpack_from('<I', d, o + 36)[0]
             self.sections.append((name, self.base + va, vs, rp, rs, ch))
+        self.entry = self.base + struct.unpack_from('<I', d, pe + 40)[0]
+        self.dirs = [struct.unpack_from('<II', d, pe + 24 + 96 + 8 * i) for i in range(struct.unpack_from('<I', d, pe + 24 + 92)[0])]
+        self._relocs = None
+
+    def relocs(self):
+        """set of the addresses that hold an absolute address, from .reloc (empty when the exe has none)"""
+        if self._relocs is None:
+            self._relocs = set(); rva, size = self.dirs[5] if len(self.dirs) > 5 else (0, 0); b = self.read(self.base + rva, size) if size else b''; pos = 0
+            while pos + 8 <= len(b):
+                page, n = struct.unpack_from('<II', b, pos)
+                if n < 8: break
+                for k in range(pos + 8, min(pos + n, len(b) - 1), 2):
+                    e = struct.unpack_from('<H', b, k)[0]
+                    if e >> 12 == 3: self._relocs.add(self.base + page + (e & 0xfff))
+                pos += n
+        return self._relocs
+
+    def u32(self, va):
+        b = self.read(va, 4); return struct.unpack('<I', b)[0] if len(b) == 4 else None
+
+    def text(self, va):
+        b = self.read(va, 256); return b.split(b'\0')[0].decode('latin-1')
+
+    def imports(self):
+        """{address of the import table slot: name} (functions imported by number get no name)"""
+        out = {}; rva = self.dirs[1][0] if len(self.dirs) > 1 else 0; o = self.base + rva
+        while rva and self.u32(o + 12):
+            look = self.base + (self.u32(o) or self.u32(o + 16)); slot = self.base + self.u32(o + 16)
+            while self.u32(look):
+                v = self.u32(look)
+                if not v & 0x80000000: out[slot] = self.text(self.base + v + 2)
+                look += 4; slot += 4
+            o += 20
+        return out
 
     def read(self, va, n):
         for name, b, vs, rp, rs, ch in self.sections:
