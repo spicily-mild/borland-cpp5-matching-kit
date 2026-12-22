@@ -112,6 +112,10 @@ Ours: all 10,118 paths and sizes equal a public copy of the 5.02 tree, and `BCC3
 `TLINK32.EXE`, `CW32*.LIB`, `C0W32.OBJ`, `C0X32.OBJ`, `IMPORT32.LIB`, `CW3230*.DLL` have identical hashes. A patched
 compiler would show here.
 
+Write the hashes of **every** program that takes part into your project: `BCC32.EXE`, `CPP32.EXE`, `ILINK32.EXE` or `TLINK32.EXE`, `TASM32.EXE` if you
+use it, their DLLs and the `.lib` files you link. `BCC32.EXE` alone does not prove that two people have the same tools. (Advice from
+LunarLaurus's notes.)
+
 **Where a compiler comes from.** We give no download for any release. 5.02 was sold on CD. Borland once gave the 5.5 command-line tools
 away free. The authors of this kit have not tested 5.5. Use a copy that you trust and hold legally, and do not put the tools into your own
 repository.

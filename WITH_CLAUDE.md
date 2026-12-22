@@ -59,3 +59,9 @@ A sub-agent knows only what you write. A good brief has:
 6. What to report: per function the tool's own first line, the first remaining difference, and what was tried.
 
 Independent files can run at the same time. Files that share a header go one after the other.
+
+## More skills
+[Game Decompilation Skill For Claude](https://github.com/lemiur/Game-Decompilation-Skill-For-Claude) by lemiur (CC BY 4.0) is a larger set of
+skills for matching any game. It is not about Borland. We have read parts of it but not worked with it. Its best rule is one to keep here too: a function
+counts only when a programmer of that time could have written it that way. Bytes that agree through a trick show that
+something is not understood yet. Do not run both sets side by side without reading them: where they differ, choose one.

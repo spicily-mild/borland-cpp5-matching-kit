@@ -66,6 +66,16 @@ have our own experience; the rest is their finding, not re-tested by us.
   not search.
 - Work at the first difference and shortly before it. Registers carry forward, so later statements rarely repair it. **(ours)**
 
+**Say what kind of difference it is** before you try spellings. Each kind has its own cure, and only the last one is worth a search
+(from notes LunarLaurus shared with us, in our words):
+
+| kind | what you see | what to do |
+|---|---|---|
+| address or name | the instructions agree, only an address or a call target differs | find out what the target refers to; do not touch the code |
+| inline or call | one side calls, the other has the code written out | find the helper function; compare which calls each side makes |
+| control flow | other jumps, a `switch` built in another way, a shared or doubled end | look at the shape of the `if`, `switch` and `return`s |
+| registers or order | same instructions, other registers, slots or order | REGISTERS.md first, then a limited search |
+
 **Rewrites that solved most cases**, roughly by value. All keep the meaning if the parts are independent:
 1. Remove a local that is read once; or give a call result a name. **(ours)**
 2. Swap two neighbouring statements that do not depend on each other.
@@ -85,6 +95,8 @@ have our own experience; the rest is their finding, not re-tested by us.
 - Do not keep only improvements. Some solutions go through a worse state: pairs and triples of changes. **(ours,** C167**)**
 - Compare compiled code, not text: many spellings give the same object, and you need to score it only once.
 - Remember what you tried. The same search on an unchanged function gives nothing new. **(ours)**
+- Write down the searches that found nothing too: which functions, which spellings, which switches, how many compiles. LunarLaurus
+  reports one of 12,405 compiled bodies without a single match; the note is what keeps the next person from running it again.
 - After a match, take each change back in turn and keep only those that are needed.
 - Start from the version that looks most natural, not from the one with the highest percentage.
 - Limit the search by number of compiles, not by time.
@@ -131,6 +143,10 @@ Gate: the four failed runs of one swap were each named, and 25 already-matched l
 FAIL. Not checked by the preflight, so a PASS is a hint: bytes of kept communals, names other files use for addresses in
 the new object, link order and communal ownership over the whole list (L2), externals only referenced from communals,
 import thunks, library data.
+
+**A check that checked nothing has failed.** A wrong path or a missing linker can leave a check with an empty list, and an empty list has no
+errors. Let every check print how many functions or files it compared, and stop with an error when that number is zero, or when a tool or a
+library is missing. (LunarLaurus's notes; one of their test sets was skipped this way without a word.)
 
 ## 5. Counting progress in bytes
 - **Headline = matched bytes / reconstructable bytes.** Reconstructable = the code the project must write; library
