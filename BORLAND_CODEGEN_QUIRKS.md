@@ -12,15 +12,64 @@ second stores `T*`), `Mat` (rotation matrix + translation + flags word).
 `[file]` seen across one file's functions by a matching agent, re-checked by the tools but not re-tested in isolation;
 `[probe]` measured on generated test functions; `[open]` not explained / not reproduced; `[settled <date>]` decided by
 the source project on that date; `[many]` seen across many functions and files (not counted). A pattern that matched once is a
-**spelling to try**, not a rule: always confirm with a strict byte compare.
+**spelling to try**, not a rule: always confirm with a strict byte compare. Percentages are the similarity our compare tool gave before and after.
 
 ## How to use this list
-1. Compile, compare strictly (fixup bytes masked). Read the FIRST differing instruction, then look it up here by its shape.
+1. Compile, compare strictly (fixup bytes masked). Read the FIRST differing instruction, then look it up in the table below.
 2. Try 2-4 spellings from the matching entry in one round (a script that writes variants and scores them strictly saves a lot).
 3. Two rounds that do not move the first difference: stop (see MATCHING_METHOD.md). Many register/slot cases are
    compiler state (C10, C25) or unexplained (C117), not a spelling.
 
+## Find it by symptom
+Look at the FIRST difference between your code and the target. Read the entries from left to right; the first ones are the most common.
+
+| what you see | look at |
+|---|---|
+| **Registers** | |
+| same instructions, `ebx`/`esi`/`edi`/`ebp` swapped | REGISTERS.md; C25, C144, C151, C12, C19, C157, C123, C163 |
+| only `eax`/`edx`/`ecx` differ | REGISTERS.md section 5; C137, C164, C161, C117 |
+| an extra or missing `push`/`pop` of a register | REGISTERS.md section 3 (type conversion); C75, C52 |
+| a value is in a register, in the target on the stack (or the reverse) | C152, C25, C130, C147, C34, C15, C79 |
+| wrong registers inside one `case` of a big `switch` | C147, C130, C136 |
+| **Stack** | |
+| slots in another order | REGISTERS.md section 6; C150, C26, C44, C22, C47 |
+| the frame (`add esp,-N`) is too large or too small | C150, C33, C28, C53, C63, C136, C10, C159, C168 |
+| the stack arguments are in another order, `ret N` differs | C14, C59, C95, C101, C46 |
+| **Jumps and conditions** | |
+| `jl` against `jb`, `movsx` against `movzx` | signed or unsigned type; C86, C68 |
+| `jle` against `jl`, or the constant is one off | C51, C155, C124 |
+| the two arms are in opposite order | C21, C53, C107, C62 |
+| an extra `jmp`, or a jump to a jump | C11, C3, C115, C71, C146 |
+| `setne`/`and` where the target has jumps, or the reverse | C31, C35, C41, C43, C56, C131, C87 |
+| the target tests another register after a call | C144, C98 |
+| `dec`/`sub` chains or a jump table | C30, C40, C42, C64, C77, C83 |
+| **Loads, stores, addresses** | |
+| a member is loaded twice, or only once | C160, C113, C161, C17, C55, C69 |
+| `mov` + `add` against `lea` | C140, C141, C97 |
+| the value is loaded before the pointer, or the reverse | C139, C138, C149, C157, C145 |
+| a loop steps a pointer where the target has an index, or the reverse | C155, C153, C44, C76, C93, C94, C110 |
+| a struct is copied twice, or through other registers | C20, C31, C37, C148, C158, C27, C94 |
+| temporaries on the stack before a call | C50, C51, C48, C100, C165, C41 |
+| `[reg+N]` or the size given to `new` differs | C9 (class layout, not code) |
+| **Constants and floating point** | |
+| another constant load (`or eax,-1`, `mov` + `inc`, `xor`) | C63, C31, C75, C88, C91 |
+| a float constant differs in the last bits, `fmul` against `fdiv` | C38, C57, C73, C101, C106, C112, C39 |
+| `fsub` against `fsubr`, `fst` + `fstp st(0)` | C76, C78, C114, C54, C35, C29 |
+| extra bytes after the function's last `ret` | C143, C73, C42, C5 |
+| **Calls and missing code** | |
+| a call where you have inline code, or the reverse | C13, C77, C126, C25, C36, C103, C149 |
+| a function is missing from your object | C66, C119, C46, C28; an inline that nobody calls is not written |
+| your object holds functions or data the target lacks | O3, C81, C49, C30, C32 |
+| a warning about `Use qualified name` | C154 |
+| **Everything is shifted** | |
+| all later code moved by a few bytes | C1, L2, L3, C66, C5; first find the function with the wrong length |
+| all later data moved | C24, C4, O3, O3b, L1, L9; `OBJECT_AND_LINKER_QUIRKS.md`, layout of the whole exe |
+| exact in the whole file, not alone (or the reverse) | C159, C10, C168, C127 |
+| only `.reloc` differs | L4, L4b |
+
 ## 1. Code generation (bcc32 5.2)
+In the order of their ids, that is, in the order we found them. Later entries are often the better explained ones.
+
 | id | source form -> generated pattern -> how to use it | ev. |
 |---|---|---|
 | C1 | Functions are emitted in source order inside an object (with `-O2` each is padded to a dword; without `-O2` there is no padding: probe, 2026-12-21, `-3` against `-3 -O2`). Use contiguity to place an object's functions in the target. | [many] (every swapped file) |
