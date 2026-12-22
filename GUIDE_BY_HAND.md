@@ -13,7 +13,7 @@ export PYTHON=$PWD/.venv/bin/python
 
 ## 2. Set up the compiler
 You need a copy of the release that made your program. Most programs of 1997 and 1998 point to Borland C++ 5.02, which was sold on
-CD. The later 5.5 was given away free; where to find it is in `TOOLCHAIN_IDENTIFICATION.md` section 5. Use 5.5 to learn, but it is a
+CD. Borland once gave the later 5.5 away free. We have not tested it; use a copy you trust and hold legally. It is a
 different compiler: expect some functions of a 5.02 program never to match with it.
 
 On Linux: install Wine, then copy an installed compiler folder to `~/.wine-bc5/drive_c/BC5`. No installer is needed. `BIN/BCC32.CFG` in
@@ -86,7 +86,7 @@ Work only on the **first** difference; later ones often come from it. Then look 
 | extra `pop`/`ret` in the middle | early `return` in the original, or the reverse |
 | `jl` against `jb` | signed against unsigned |
 | the frame size (`sub esp, N`) differs | a local variable too many or too few |
-| all equal, other registers | order of declarations, a temporary variable, or an inline function |
+| all equal, other registers | read `REGISTERS.md`: count the uses, then change a declaration, a temporary variable or an inline |
 
 Try two to four spellings at a time. **Stop after two rounds that do not move the first difference.** Write down what you tried and go
 to the next function. Some functions depend on compiler state that you cannot see yet; they often solve themselves when the

@@ -13,4 +13,6 @@ description: Find out which Borland compiler, linker, run-time library and switc
 5. `python -I kit/tools/calibrate.py EXE FILES --bcc COMMAND`, then again with `--base "BEST SET"`.
 6. **Gate:** ten or more functions byte-equal with one set. Fewer: get more source, do not start matching. Switches that score equal
    are not known: write that down.
-7. Write compiler, linker, library with range, switches, the count (for example 14 of 16) and the open points into `CLAUDE.md` and `STATUS.md`.
+7. A function that resists later is hardly ever a reason to doubt proven switches: look in the symptom table of
+   `kit/BORLAND_CODEGEN_QUIRKS.md` and in `kit/REGISTERS.md` first.
+8. Write compiler, linker, library with range, switches, the count (for example 14 of 16) and the open points into `CLAUDE.md` and `STATUS.md`.

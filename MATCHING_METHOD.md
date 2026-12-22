@@ -54,6 +54,54 @@ problem (C9), not a spelling. An instruction after `ret` that looks like garbage
 - "Almost right counts as zero": a function counts only when it is byte-identical in the integrated link (section 4).
   Function-exact code that is not in the link yet is reported apart, as a second tier, never in the headline.
 
+### 2.1 How to search for a spelling
+Most of this list is from [starsiege-decompilation](https://github.com/leechristensen/starsiege-decompilation) (`reference/SWEEP-TECHNIQUES.md`), which collected it from many matching projects. Marked **(ours)** where we
+have our own experience; the rest is their finding, not re-tested by us.
+
+**Before you search**
+- Look at the function's nearest matched relative first: a sibling class, the function before it, the same function in another
+  build. Its author had the same habits. **(ours)**
+- Mask registers and count the instructions that still differ. If the count is zero, only allocation is left: do the arithmetic of
+  REGISTERS.md instead of random tries. If the function is far off (they say below about 70%), the structure is wrong: read the assembly again, do
+  not search.
+- Work at the first difference and shortly before it. Registers carry forward, so later statements rarely repair it. **(ours)**
+
+**Say what kind of difference it is** before you try spellings. Each kind has its own cure, and only the last one is worth a search
+(from notes LunarLaurus shared with us, in our words):
+
+| kind | what you see | what to do |
+|---|---|---|
+| address or name | the instructions agree, only an address or a call target differs | find out what the target refers to; do not touch the code |
+| inline or call | one side calls, the other has the code written out | find the helper function; compare which calls each side makes |
+| control flow | other jumps, a `switch` built in another way, a shared or doubled end | look at the shape of the `if`, `switch` and `return`s |
+| registers or order | same instructions, other registers, slots or order | REGISTERS.md first, then a limited search |
+
+**Rewrites that solved most cases**, roughly by value. All keep the meaning if the parts are independent:
+1. Remove a local that is read once; or give a call result a name. **(ours)**
+2. Swap two neighbouring statements that do not depend on each other.
+3. `x = a + b;` or `x = a; x += b;`
+4. Swap the operands of a compare, a sum or a product. **(ours,** C160**)**
+5. `a = k; b = k;` or `a = b = k;` **(ours,** C35, C114**)**
+6. One local for two purposes, or two locals. **(ours,** C150, C163**)**
+7. Move an assignment down to its first use.
+8. `f(c ? x : y);` or `if (c) f(x); else f(y);`
+9. Several `return`s, or one result variable; with and without `else` after a `return`. **(ours)**
+10. Move a declaration into the innermost block, or out of it. **(ours,** C12, C162**)**
+11. Replace written-out code by an inline from the headers, or the reverse. **(ours,** C108, C149**)**
+12. Swap the two arms of an `if` with the condition reversed. **(ours,** C21**)**
+
+**The search itself**
+- Try single changes first, the kinds with the best record first, and stop at the first exact match.
+- Do not keep only improvements. Some solutions go through a worse state: pairs and triples of changes. **(ours,** C167**)**
+- Compare compiled code, not text: many spellings give the same object, and you need to score it only once.
+- Remember what you tried. The same search on an unchanged function gives nothing new. **(ours)**
+- Write down the searches that found nothing too: which functions, which spellings, which switches, how many compiles. LunarLaurus
+  reports one of 12,405 compiled bodies without a single match; the note is what keeps the next person from running it again.
+- After a match, take each change back in turn and keep only those that are needed.
+- Start from the version that looks most natural, not from the one with the highest percentage.
+- Limit the search by number of compiles, not by time.
+- Refuse changes that alter the meaning, and lines no programmer would write. A match with nonsense in it teaches you nothing.
+
 ## 3. Partial files
 A source file may hold only a contiguous run of an original file's functions; the rest of the original file stays as
 bytes cut from the target exe ("delinked") and the two are linked together.
@@ -96,10 +144,14 @@ FAIL. Not checked by the preflight, so a PASS is a hint: bytes of kept communals
 the new object, link order and communal ownership over the whole list (L2), externals only referenced from communals,
 import thunks, library data.
 
+**A check that checked nothing has failed.** A wrong path or a missing linker can leave a check with an empty list, and an empty list has no
+errors. Let every check print how many functions or files it compared, and stop with an error when that number is zero, or when a tool or a
+library is missing. (LunarLaurus's notes; one of their test sets was skipped this way without a word.)
+
 ## 5. Counting progress in bytes
 - **Headline = matched bytes / reconstructable bytes.** Reconstructable = the code the project must write; library
   ranges linked from the original `.lib` (RTL, startup, import thunks; found by the module scan) are excluded and reported
-  separately. Ours at the time of writing: 67.579% of the reconstructable bytes (the source project's headline). A function count is second; small functions finish first, so counts flatter progress.
+  separately. Ours ended at more than 99.99%; the few bytes left are filler that the linker writes. A function count is second; small functions finish first, so counts flatter progress.
 - **Only the integrated link counts.** After a passing full relink, every function lying WHOLE inside the text range of a
   matched file is marked matching; rows no longer inside one go back to unstarted. Each file's end is rounded up to its
   dword (before that, the last function of every file whose code ended short of a dword was missed: 125 functions, 33,442 B).
@@ -167,3 +219,84 @@ section 8 is the extreme case: four digests cover 131 regions, because the 5-byt
 Another project may publish `byte_equal`, `flagged`, `debt`, or `functional` separately. Keep the vocabulary explicit:
 a lenient `SAME-SHAPE`, a diagnostic `-S` result, a `functional` explanation, or an informational flag is never a source
 match. "Almost right counts as zero" remains the rule.
+
+## 7. From two thirds to the whole program: what we learned
+Our project stood at 67.6% of the bytes on 2026-12-03. Two weeks later the whole program linked from source: about 540 source files, byte-equal to the
+target apart from the bytes ILINK32 leaves unset, with every page of `.reloc` in the original order too. In general terms:
+
+**What blocked us**
+- **File borders, not code.** Many functions were exact but could not go into the link: their file was incomplete, a literal lay in the middle of a
+  dword, or the wrong object owned an inline function (L2). Section 3 describes our tricks for partial files. They were needed on the way,
+  and in the end those for data all disappeared: once the original file was whole and in order, its data fell into place. What stayed is a list that
+  says which object keeps which communal.
+- **Wrong headers.** One missing inline, virtual or member moved registers or data in many files at once.
+- **Very large functions.** In a `switch` with hundreds of locals every case influences the others (C130, C147). They had to be complete before
+  the last registers fitted.
+- **State that the compiler carries through a file** (C10, C159, C168). It looked like chance. It went away when the file had all its functions in the
+  original order.
+
+**What helped most**
+- Whole original files instead of single functions.
+- A strict compare that also checks WHAT is called and which data is read. We found several functions that "matched" and called the wrong helper.
+- A second, independent reconstruction of a sister build. Where our function was stuck, theirs often had the right form, and the reverse.
+  If someone else works on the same program, compare early.
+- Rules instead of tries. With the register weights in hand, a stuck function needed two planned changes. Another had resisted 99 spellings, all with
+  the same operand order; the order was the answer (C160).
+- Looking at relatives (2.1), and writing down each solved case as a quirk.
+
+**What was wasted effort**
+- Hundreds of spellings for a function whose file or headers were still incomplete. Park it, finish the file, compile again.
+- Changing optimiser switches for single stuck functions: none ever helped. (Whole files are another matter: a few needed `-x`, `-Jg` or `-v -vi`.)
+- Trusting "same apart from registers". One such function behaved differently from the target. Judge by the strict compare only.
+- Explaining a difference by "alignment" or "a different compiler" without a test. C143 was a forgotten initialiser, and in the end
+  we needed no other compiler for any function.
+- Trying changes one at a time when three were needed (C167).
+- Elaborate checks for small helper scripts. Test the tools whose verdict you rely on, with cases of known result, and leave the rest simple.
+
+## 8. Cutting the rest of the program out of the exe
+You want to prove your first finished file in a real link, but the other files do not exist yet. The answer is a **delinked object**:
+an object file made from the bytes of the exe. Your compiled file, the delinked rest and the original libraries are linked together, and the result must
+be the original exe. After that you replace one piece after another by compiled source. The kit has no tool for this; the private one is made for
+one program. This is what such a tool has to do. All points are from our own work unless marked.
+
+**Do it in this order.** Each step has a clear pass or fail.
+1. *The writer.* Read objects of bcc32, write them again from the parsed fields, compare. Then link two objects written from nothing.
+2. *A program you made yourself.* Link two small files, cut one out of the exe, link it back. You have the true object, so every difference is an error
+   in your tool. Include a virtual class, a static object with a constructor, a string, an uninitialised buffer and an import.
+3. *The target as one object:* everything that is not library code. Pass: equal outside the unset bytes (L5) and the order inside `.reloc`.
+4. *One object per file,* then swap in your compiled files.
+
+**What goes into the object**
+| from the exe | in the object |
+|---|---|
+| code and data bytes of the range | `_TEXT` and `_DATA`, dword-aligned, with the segment names and attributes that bcc32 writes |
+| each entry of `.reloc` inside the range | an absolute fixup. Target inside the object: relative to its own segment. Otherwise: an external name. The addend stays in the data bytes |
+| each `call` or `jmp` to code outside the range | a self-relative fixup. These are **not** in `.reloc`; you find them by disassembly |
+| uninitialised data | `_BSS`, only a length. It starts right after the last initialised data, not at the end of the section in the file |
+| the start-up and exit records at the start of `.data` | `_INIT_` and `_EXIT_` segments of the object whose function they point to. The linker changes the priority of exit records: ours went from 32 to 34 |
+| addresses that other objects use | public names |
+
+**What must stay out,** because the linker makes it or a library brings it: the import jumps and the import table (use the import library), the
+export table, `.reloc`, the TLS directory, the library modules. Resources come from a `.res` file made from the exe.
+
+**What went wrong for us**
+- *A library module too many.* The program had its own `malloc`, `free` and `operator delete`. If the delinked object does not make these names public, the
+  linker takes the library's version as well, and everything after it moves. Look for library functions that call into the program's code.
+- *A second copy of a communal.* A vtable, type descriptor or inline function in the delinked bytes must be public under its **real mangled name**. If it is
+  not, another object that also defines it brings its own copy, and the code moves by the length of that copy. A wrong parameter type in the name is enough.
+- *Type descriptors lie in the code segment,* behind the functions. They are data: do not disassemble them.
+- *The disassembler stops at data in the code.* Skip one byte and go on. Reading data as code did little harm, because only calls to a known function start
+  became fixups.
+- *Library modules matched by chance.* Short modules occur in many places. Accept a match only inside the library's own block, and check it by the
+  addresses of the names it uses.
+- *Fixups sorted by address.* Keep the order of the exe's `.reloc`; the linker writes them in the order it reads them (L4, L4b).
+- *Another output name.* The export table contains the file name, so link under the original name, in another folder.
+- *A shift that was not there.* Our report showed the uninitialised data shifted by the same number in every failed link. The report
+  had a wrong start address. Run every diagnostic on a good link too, once.
+
+**When a link fails,** do not look at the number of different bytes. Compare the addresses in the linker's map with the known ones, in order. The first one that is
+off tells you which object is too long or too short, and the length of the shift is the length of the extra piece.
+
+**Without a delinker** you can still check more than bytes. starsiege-decompilation reads each address operand of a function back from the exe
+and requires that the same name has the same address in all functions (`PROCESS.md` there). This finds a call to the wrong helper without a link. It does
+not find wrong file borders, a wrong link order or a missing object; only the link does.

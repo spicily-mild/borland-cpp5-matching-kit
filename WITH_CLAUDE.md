@@ -29,6 +29,26 @@ Keep the exe, the compiler and listings out of any public repository.
 - **The builder checking itself.** Let a second, fresh agent (or you) run the compare again, with only the file and the address and
   without the first one's conclusion.
 
+## What Claude should look up, and when
+| Claude sees | it reads |
+|---|---|
+| any first difference | the table "Find it by symptom" at the top of `BORLAND_CODEGEN_QUIRKS.md`, then only the entries named there |
+| only registers or stack slots differ | `REGISTERS.md`: count the weights, then plan one change |
+| a loop pointer, a sum, a constant, a second load, two swapped instructions | `WHAT_SHOWS.md`, before trying spellings that give the same code |
+
+## What another project learned with many agents
+From [starsiege-decompilation](https://github.com/leechristensen/starsiege-decompilation) (`AGENTS.md`, `PROCESS.md`, `lessons/`), in our words. It fits what we saw.
+- **"Only registers are left" is a guess, not a result.** They gave eight such functions to a second worker, and five had another cause in the source. A fresh
+  look with a new idea pays; the same search again does not.
+- **Write lessons by what you see.** Each entry starts with the instructions in the diff, then the cause, then the spelling that cured it. Then the next
+  agent can find it with `grep`. Add one only after a function matched, and search first: it may be there already.
+- **Search the lessons at every new difference,** not only at the start.
+- **Leave a note at an open function:** the first difference, what was tried, what is suspected. The next agent starts there.
+- **Try variants on a copy** and compare them side by side. Do not edit the file, compile, and edit it back.
+- **After each merge, check all matched functions again.** One that stops matching blocks the merge. Keep the list by address, not by name; then
+  renaming is free.
+- **If only a twisted form matches, something is not understood yet.** Leave the function open with a note.
+
 ## Giving a job to a sub-agent
 A sub-agent knows only what you write. A good brief has:
 1. **One** result ("`shapes.cpp`: these five functions, addresses and sizes").
@@ -39,3 +59,9 @@ A sub-agent knows only what you write. A good brief has:
 6. What to report: per function the tool's own first line, the first remaining difference, and what was tried.
 
 Independent files can run at the same time. Files that share a header go one after the other.
+
+## More skills
+[Game Decompilation Skill For Claude](https://github.com/lemiur/Game-Decompilation-Skill-For-Claude) by lemiur (CC BY 4.0) is a larger set of
+skills for matching any game. It is not about Borland. We have read parts of it but not worked with it. Its best rule is one to keep here too: a function
+counts only when a programmer of that time could have written it that way. Bytes that agree through a trick show that
+something is not understood yet. Do not run both sets side by side without reading them: where they differ, choose one.
