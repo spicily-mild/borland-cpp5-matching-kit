@@ -10,6 +10,9 @@ Object model (what bcc32 5.02 writes, as measured in that project):
   - Segments _TEXT (class CODE), _DATA, _BSS, plus Borland "virtual segments": every COMDEF (0xB0) entry is a communal
     (inline function, template member, vtable, type descriptor) whose bytes come in LEDATA records with segment index
     0x4000 + n (n = the entry's external index: COMDEF and EXTDEF names are counted together; bcc32 writes the COMDEFs first).
+  - bcc32 5.3 and later (measured with 5.5.1) write EVERY function that way, so _TEXT holds only the static functions, and those have no name.
+    An object of theirs does not say which functions were inline. obj.virtual tells the two kinds of object apart, by the compiler's name in
+    the object (comment record, class 0); own_functions() reads both.
   - The addend lives in the data bytes. The reader skips a fixup displacement without applying it; the bcc32 5.02
     objects we read had none (measured on our objects only).
   - LIDATA (0xA2 with 16-bit, 0xA3 with 32-bit repeat counts; nested blocks) is expanded, and a FIXUPP that follows it is
@@ -25,13 +28,16 @@ API:
     obj.fixups     [(seg, off, self_rel, kind, target, addend)]   kind 'ext' (target = symbol) or 'seg' (target = seg key)
     obj.publics    {name: (seg, off)}
     obj.communals  {name: declared length}; obj.communal_seg {name: the segment the linker puts it in}
+    obj.translator, obj.virtual            the compiler's name; True when it is bcc32 5.3 or later
+    obj.own_functions() -> [(name, seg, off, end)]     the functions of the source file, for either kind of object
     obj.functions(seg='_TEXT') -> [(name, off, end)]   publics of a segment in order; extent runs to the next public
   pe = PE(path)
     pe.base, pe.size_of_image, pe.sections [(name, va, vsize, rawptr, rawsize, characteristics)]
     pe.read(va, n) -> bytes (b'' outside raw data); pe.relocs(), pe.imports(), pe.entry
   strip_pad(b) -> b without trailing 0xCC / 0x90 / 0x00 (Borland pads functions to a dword)
 """
-import struct, sys
+import re, struct, sys
+STATICS = '(static functions, without names)'
 
 def read_file(path):
     """The bytes of a file, or an exit with a plain message."""
@@ -92,7 +98,7 @@ class Obj:
         d = data if data is not None else read_file(path); check_obj(d, path)
         self.lnames = [None]; self.segnames = [None]; self.seglen = {}
         self.data = {}; self.mask = {}; self.fixups = []; self.publics = {}; self.communals = {}
-        self.communal_seg = {}; self.externs = [None]; tthreads = {}; cur = None; led = b''
+        self.communal_seg = {}; self.translator = ''; self.virtual = False; self.externs = [None]; tthreads = {}; cur = None; led = b''
         def segkey(i):
             if i >= 0x4000: return self.externs[i - 0x4000] if i - 0x4000 < len(self.externs) else 'vseg#%d' % i
             return self.segnames[i] if i < len(self.segnames) else 'seg#%d' % i
@@ -104,6 +110,9 @@ class Obj:
             big = t & 1; tt = t & 0xFE
             if tt == 0x96:
                 self.lnames += _names(b)
+            elif tt == 0x88 and len(b) > 2 and b[1] == 0:      # COMENT class 0: which compiler
+                self.translator = b[3:3 + b[2]].decode('latin-1'); m = re.match(r'Borland C\+\+ (\d+)\.(\d+)', self.translator)
+                self.virtual = bool(m) and (int(m.group(1)), int(m.group(2))) >= (5, 3)
             elif tt == 0x98:                                   # SEGDEF
                 attr = b[0]; k = 1
                 if attr >> 5 == 0: k += 3
@@ -182,6 +191,20 @@ class Obj:
         size = len(self.data.get(seg, b''))
         return [(n, o, lst[i + 1][0] if i + 1 < len(lst) else size) for i, (o, n) in enumerate(lst)]
 
+    def own_functions(self):
+        """[(name, seg, off, end)] of the functions of the source file, in object order. bcc32 5.2 and older: the publics of _TEXT.
+        5.3 and later: the static functions as one block (they have no names), then every function in a virtual segment, inline ones and
+        template members too, because the object does not tell them apart. Vtables and type descriptors never count."""
+        out = [(n, '_TEXT', o, e) for n, o, e in self.functions()]
+        if not self.virtual: return out
+        n = min([x[2] for x in out] or [len(self.data.get('_TEXT', b''))])
+        if n: out.insert(0, (STATICS, '_TEXT', 0, n))
+        return out + [(c, c, 0, len(self.data[c])) for c in self.communals if self.is_own(c)]
+
+    def is_own(self, c):
+        """Is the communal C a function of an object whose functions all stand in virtual segments?"""
+        return self.virtual and c in self.data and self.communal_seg.get(c, '').split('#')[0] == '_TEXT' and not c.startswith(('@$x', '@_$'))
+
     def find(self, sym):
         """-> (name, seg, off, end) of the function whose name contains SYM (an exact name wins, then a _TEXT function over
         communals: a substring also hits type descriptors and members of local classes; name a communal by a substring only it
@@ -195,7 +218,7 @@ class Obj:
             for n, o, e in self.functions(seg):
                 if sym in n and seg.split('#')[0] == '_TEXT': cand.append((n, seg, o, e))
         exact = [c for c in cand if c[0] == sym]
-        code = [c for c in cand if c[1] not in self.communals]    # a substring also hits type descriptors and members of local classes
+        code = [c for c in cand if c[1] not in self.communals or self.is_own(c[1])]    # a substring also hits type descriptors and members of local classes
         return exact or code or cand
 
 class PE:

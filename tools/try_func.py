@@ -81,8 +81,8 @@ def main(argv):
     c = o.find(sym)
     if len(c) != 1:
         print('NO-SYMBOL (%d candidates)' % len(c) + (': ' + ', '.join(x[0] for x in c[:20]) if c else ''))
-        print('symbols in the object:\n' + '\n'.join('  ' + n for n, _, _, _ in
-              [(n, s, a_, e) for s in o.data if s.split('#')[0] == '_TEXT' for n, a_, e in o.functions(s)])[:1500]); return 1
+        have = o.own_functions() if o.virtual else [(n, s, a_, e) for s in o.data if s.split('#')[0] == '_TEXT' for n, a_, e in o.functions(s)]
+        print('symbols in the object:\n' + '\n'.join('  ' + x[0] for x in have)[:1500]); return 1
     structural = 2 if '-S' in fl else 1 if '-s' in fl else 0
     strict, same_s, sim_s = funcdiff.compare(obj, sym, exe, addr, size, 0, 1)
     if same_s: print('SAME-SHAPE  ' + strict[0]); return 0

@@ -36,15 +36,15 @@ def main(argv):
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
     units = []
     for seg in obj.data:
-        if seg.split('#')[0] == '_TEXT': units += [(n, seg, o, e) for n, o, e in obj.functions(seg)]
-        elif comm and seg in obj.communals: units.append((seg, seg, 0, len(obj.data[seg])))
+        if seg.split('#')[0] == '_TEXT': units += [(n, seg, o, e) for n, o, e in obj.functions(seg)] or [(bo.STATICS, seg, 0, len(obj.data[seg]))] * (obj.virtual and len(obj.data[seg]) > 0)
+        elif (comm or obj.is_own(seg)) and seg in obj.communals: units.append((seg, seg, 0, len(obj.data[seg])))
     for nm, seg, off, end in units:
         if want and want not in nm: continue
         ins = list(md.disasm(bytes(obj.data[seg][off:end]), off))
         if not want:
             print('%6x %5d B  %-60s %s' % (off, end - off, nm[:60], ' | '.join(i.mnemonic + ' ' + i.op_str for i in ins[:head or 3])))
             continue
-        print('%s  (%d B%s)' % (nm, end - off, ', communal' if seg in obj.communals else ''))
+        print('%s  (%d B%s)' % (nm, end - off, ', communal' if seg in obj.communals and not obj.is_own(seg) else ''))
         for i in ins[:head]:
             t = [tgt[(seg, x)] for x in range(i.address, i.address + i.size) if (seg, x) in tgt]
             print('  %5x  %s %s%s' % (i.address, i.mnemonic, i.op_str, '   ; -> ' + t[0][:70] if t else ''))

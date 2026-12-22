@@ -52,7 +52,7 @@ def main(argv):
         open(src, 'w', encoding='latin-1', newline='').write(text); obj, log = try_func.compile_one(src, out, a.bcc, a.flags, inc, False)
         if not obj: first = first or log; continue
         o = B.Obj(obj); c = o.find(a.symbol)
-        if len(c) != 1: sys.exit('%s: %d symbols fit. The object has: %s' % (a.symbol, len(c), ', '.join(n for n, x, y in o.functions())))
+        if len(c) != 1: sys.exit('%s: %d symbols fit. The object has: %s' % (a.symbol, len(c), ', '.join(x[0] for x in o.own_functions())))
         code = bytes(o.data[c[0][1]][c[0][2]:c[0][3]])
         if code not in seen: _, same, sim = funcdiff.compare(obj, a.symbol, a.exe, at, size); seen[code] = (same, sim, len(B.strip_pad(code)), len(seen) + 1)
         rows.append(seen[code] + (label, text))

@@ -19,7 +19,7 @@ ap.add_argument('--base'); ap.add_argument('--sets'); ap.add_argument('-I', acti
 if '--base' in sys.argv[:-1]: k = sys.argv.index('--base'); sys.argv[k:k + 2] = ['--base=' + sys.argv[k + 1]]
 a = ap.parse_args(); pe = B.PE(a.exe)
 sets = [l.strip() for l in open(a.sets) if l.strip()] if a.sets else [(a.base + ' ' + e).strip() for e in EXTRA] if a.base else SETS
-bcc = os.path.abspath(a.bcc) if os.path.exists(a.bcc) else a.bcc; rows = []; why = ''
+bcc = os.path.abspath(a.bcc) if os.path.exists(a.bcc) else a.bcc; rows = []; why = ''; compiled = short = 0
 for s in sets:
     ok = tot = size = 0; err = ''
     for src in a.src:
@@ -33,12 +33,14 @@ for s in sets:
             except OSError as e: sys.exit('cannot run the compiler %s: %s (give it with --bcc)' % (bcc, e.strerror))
             obj = [f for f in os.listdir(t) if f.lower().endswith('.obj')]
             if not obj: err = ' (did not compile)'; why = r.stdout.decode('latin-1')[-300:]; continue
+            compiled += 1
             for n, ln, h in F.find_functions(pe, os.path.join(t, obj[0])):
-                if h is None: continue
+                if h is None: short += 1; continue
                 tot += 1
                 if h: ok += 1; size += ln
         finally: shutil.rmtree(t)
     rows.append((ok, size, tot, s or '(no switches)', err))
 print('found  bytes  switches')
 for ok, size, tot, s, err in sorted(rows, key=lambda r: (-r[0], -r[1])): print('%2d/%-3d %5d  %s%s' % (ok, tot, size, s, err))
-if not any(r[2] for r in rows): sys.exit('nothing compiled with any set. The last message:\n' + why)
+if compiled and not any(r[2] for r in rows): sys.exit('it compiled, but the object has no function that can be looked for' + (': they are all too short' if short else '. Is the code only in a header, or commented out?'))
+if not compiled: sys.exit('nothing compiled with any set. The last message:\n' + why)

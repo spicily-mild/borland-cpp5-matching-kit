@@ -30,5 +30,5 @@ if rich and not ban: sys.exit('=> not a Borland link')
 il = ['.text' in names, '.idata' in flags and not flags['.idata'] & 0x80000000, tls == 24]
 tl = ['CODE' in names, '.idata' in flags and bool(flags['.idata'] & 0x80000000), tls == 16]
 print('=> linker: ILINK32 fits %d of 3 signs, TLINK32 fits %d of 3' % (sum(il), sum(tl)))
-rel = {'1995': '5.0 (bcc32 5.0)', '1996': '5.02 (bcc32 5.2); 5.01 is not measured', '1998': 'C++Builder 3 (bcc32 5.3)', '1999': 'C++Builder 5'}
-for y in re.findall(r'Copyright (\d{4})', ' '.join(ban)): print('=> run-time library of %s: Borland C++ %s' % (y, rel.get(y, '- year not in our table')))
+rel = {'1995': 'Borland C++ 5.0 (bcc32 5.0)', '1996': 'Borland C++ 5.02 (bcc32 5.2); 5.01 is not measured', '1998': 'C++Builder 3 (bcc32 5.3)', '1999': 'C++Builder 5, or the free command-line tools 5.5.1'}
+for y in re.findall(r'Copyright (\d{4})', ' '.join(ban)): print('=> run-time library of %s: %s' % (y, rel.get(y, 'year not in our table')))

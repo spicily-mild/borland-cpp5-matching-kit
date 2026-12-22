@@ -16,6 +16,7 @@ imported Windows functions: {"_printf": "0x4043ac", ...}. relink.py needs this f
 console program, C0W32.OBJ for a windowed one) too: it is what names _main or _WinMain.
 
 EXACT here means: same bytes apart from the addresses the linker fills in. Functions with fewer than 6 fixed bytes are "too short".
+In an object made by bcc32 5.3 or later (the free 5.5.1) the list also has the inline functions, and the static ones as one block without a name.
 Standard library only."""
 import collections, json, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -44,8 +45,8 @@ def search(pe, code, mask, least=MIN):
 def find_functions(pe, objpath):
     """[(name, length, hits)]: hits = None (too short) or a list of addresses."""
     o = B.Obj(objpath); out = []
-    for name, a, b in o.functions():
-        m = {i - a for i in o.mask.get('_TEXT', ()) if a <= i < b}; code = bytes(o.data['_TEXT'][a:b])
+    for name, seg, a, b in o.own_functions():
+        m = {i - a for i in o.mask.get(seg, ()) if a <= i < b}; code = bytes(o.data[seg][a:b])
         n = max(len(B.strip_pad(code)), max(m, default=-1) + 1); out.append((name, n, search(pe, code[:n], m)))
     return out
 
@@ -115,13 +116,13 @@ def main(a):
     for f in a[1:]:
         if not f.lower().endswith('.lib'):
             o = B.Obj(f); r = find_functions(pe, f); print('%s: %d of %d functions found once' % (f, sum(1 for x in r if x[2] and len(x[2]) == 1), len(r)))
-            seg = collections.defaultdict(collections.Counter); at = {n: s for n, s, e in o.functions()}
+            seg = collections.defaultdict(collections.Counter); at = {n: (s, x) for n, s, x, e in o.own_functions()}
             for name, n, h in r:
                 print('  %-10s %4d B  %s' % ('too short' if h is None else 'not found' if not h else '0x%x' % h[0] if len(h) == 1 else '%d places' % len(h), n, name))
                 if not h or len(h) != 1: continue
-                votes[name][h[0]] += 1
-                for kind, t, v in targets(pe, o, '_TEXT', at[name], h[0], n):
-                    if kind == 'ext': votes[t][v] += 1
+                if name != B.STATICS: votes[name][h[0]] += 1
+                for kind, t, v in targets(pe, o, *at[name], h[0], n):
+                    if kind == 'ext' or t in at: votes[t][v] += 1
                     elif t != '_TEXT': seg[t][v] += 1
             for t, c in sorted(seg.items()):
                 if not all(pe.base <= x < pe.base + pe.size_of_image for x in c): continue

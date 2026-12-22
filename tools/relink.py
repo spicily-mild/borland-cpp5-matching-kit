@@ -23,6 +23,7 @@ of static constructors and destructors go to the object they belong to. Then ILI
 original. When it differs, the last lines say which function moved first. Work on that one: what follows it moved because of it.
 
 The output folder has the exe, the map and link.rsp (the linker's input). Exit code 0 = identical. Needs capstone.
+Objects of bcc32 5.3 and later (the free 5.5.1) work too. Their linker leaves out a function that nothing refers to; relink.py says so.
 An inline function, vtable or template that a cut-out object already holds is taken out of your object's copy in the output folder.
 Limits: the exe needs .reloc. While something is cut out, the entries of .reloc can come in another order. TLS variables are not handled."""
 import argparse, bisect, json, os, re, shlex, shutil, subprocess, sys
@@ -56,6 +57,22 @@ class Object:
         self.communals = {}                                              # of an object of yours: name -> address in the exe
     def has(self, a): return any(lo <= a < hi for lo, hi in self.range.values())
 
+def place_virtual(pe, o, names, lo, hi):
+    """Where the functions of an object of bcc32 5.3 or later stand: the static ones first, then every other one in object order at a multiple
+    of 4; one that nothing refers to is left out by the linker. -> (what they use, [(name, length, start, end)] of functions not found)"""
+    after, used, wait, lost, r4 = lo, [], [], [], lambda x: (x + 3) // 4 * 4
+    for name, seg, a, b in o.obj.own_functions():
+        code, m, full = bytes(o.obj.data[seg][a:b]), {i - a for i in o.obj.mask.get(seg, ()) if a <= i < b}, r4(b - a)
+        same = lambda v: lo <= v and v + len(code) <= hi and all(x == y for i, (x, y) in enumerate(zip(code, pe.read(v, len(code)))) if i not in m)
+        at = next((v for v in (after, after + sum(w[1] for w in wait)) if same(v)), None)
+        if at is None and seg != '_TEXT':                                # further on, if there is only one such place
+            h = [x for x in F.search(pe, code, m) or [] if after <= x < hi]; at = h[0] if len(h) == 1 else None
+        if at is None: wait.append((name, full)); continue
+        lost += [(n, k, after, at) for n, k in wait]; wait = []; after = at + full
+        if name != B.STATICS: names[name] = at
+        used += F.targets(pe, o.obj, seg, a, at, b - a)
+    return used, lost + [(n, k, after, hi) for n, k in wait]
+
 def own_names(pe, o, names):
     """Names and addresses that one of your objects gives. -> [(start, end)] pad bytes after its segments"""
     r4 = lambda x: (x + 3) // 4 * 4
@@ -67,12 +84,18 @@ def own_names(pe, o, names):
         lo, hi = o.range[k]
         com = sum(r4(o.obj.communals[c]) for c, s in o.obj.communal_seg.items() if s == seg)      # inline functions, vtables, type data
         if com:                                                          # an earlier object may already have some of them
-            if not r4(n) <= r4(hi - lo) <= r4(n) + com: print('%s: %d to %d bytes of %s, the range has %d: everything after it will move' % (o.name, r4(n), r4(n) + com, seg, hi - lo))
+            if not r4(n) <= r4(hi - lo) <= r4(n) + com: print('%s: %s bytes of %s, the range has %d: everything after it will move' % (o.name, 'at most %d' % (r4(n) + com) if o.obj.virtual else '%d to %d' % (r4(n), r4(n) + com), seg, hi - lo))
         elif r4(n) != r4(hi - lo): print('%s: %d bytes of %s, the range has %d: everything after it will move' % (o.name, n, seg, hi - lo))
         else: pads.append((lo + n, lo + (n + 3) // 4 * 4))
     code, mask = bytes(o.obj.data.get('_TEXT', b'')), o.obj.mask.get('_TEXT', set())
     after = base.get('_TEXT', 0)                                         # where the next function must start, going by the last one placed
-    for name, a, b in o.obj.functions():
+    lost = []
+    if o.obj.virtual and 'code' in o.range:
+        t, lost = place_virtual(pe, o, names, *o.range['code'])
+        for kind, s, v in t:
+            used.append((kind if s not in o.obj.communals else 'seg', s, v))
+            if kind == 'ext' and s not in o.obj.communals: names[s] = v
+    for name, a, b in o.obj.functions() if not o.obj.virtual else ():
         full = r4(b) - a
         while b > a and code[b - 1] in (0x90, 0) and b - 1 not in mask: b -= 1
         at = base['_TEXT'] + a; m = {i - a for i in mask if a <= i < b}
@@ -96,12 +119,20 @@ def own_names(pe, o, names):
         c, v = todo.pop()
         if c in seen: continue
         o.communals[c] = v
+        if o.obj.is_own(c) and 'code' in o.range and o.range['code'][0] <= v < o.range['code'][1]: seen.add(c); names.setdefault(c, v); continue
         seen.add(c); names.setdefault(c, v); n = len(o.obj.data.get(c, b''))
         body, cm = bytes(o.obj.data.get(c, b'')), o.obj.mask.get(c, set())
         if any(x != y for i, (x, y) in enumerate(zip(body, pe.read(v, n))) if i not in cm): print('%s: %s differs from the exe' % (o.name, c)); continue
         for kind, t, w in F.targets(pe, o.obj, c, 0, v, n):
             if kind == 'ext' and t not in o.obj.communals: names[t] = w
             elif t in o.obj.communals: todo.append((t, w))
+    room = {}
+    for name, n, start, end in lost:                                     # functions of a 5.5 object that did not match
+        v = o.communals.get(name, room.get(start, start))                # a caller knows its address; else count on from the last one placed
+        if name in o.communals and not o.range['code'][0] <= v < o.range['code'][1]: continue      # an inline function that another object holds
+        if end - start < 4: print('%s: %s is not in the exe; the linker leaves out a function that nothing refers to' % (o.name, name)); continue
+        print('%s: %s differs from the exe (0x%x)' % (o.name, name, v)); room[start] = v + n
+        if name != B.STATICS: names[name] = v
     return pads
 
 def tables(pe, names, o):

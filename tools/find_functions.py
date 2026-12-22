@@ -2,10 +2,12 @@
 # Copyright (c) 2026 spicily-mild
 """List the functions of an exe: where each one starts and how long it is. No other program needed.
 
-usage: python3 -I tools/find_functions.py program.exe [--from 0x401000] [--to 0x401258] [--names names.json] [--csv functions.csv]
+usage: python3 -I tools/find_functions.py program.exe [--from 0x401000] [--to 0x401258] [--names names.json] [--csv functions.csv] [--only]
 
 --from / --to   only this address range (give the range that find_in_exe.py did NOT mark as library)
 --names FILE    names from `find_in_exe.py --names`, shown beside the addresses and used as starts
+--only          read no code outside --from/--to. For a program built with a compiler whose licence forbids disassembling its library
+                (the free 5.5.1): without it the tool follows calls into the library
 --csv FILE      write the list as a table: start,size,how,name
 
 How it works: it starts at the entry point, at every address that is called and at every code address stored in the program (vtables,
@@ -24,9 +26,11 @@ PAD = (0x90, 0x00, 0xCC)
 RARE = set('in out insb insd outsb outsd arpl bound les lds lcall ljmp daa das aaa aas aam aad into retf popal pushal hlt cli sti salc iretd'.split())    # text or data read as code
 
 class Finder:
-    def __init__(self, pe):
+    def __init__(self, pe, only=None):
         self.pe, self.rel = pe, pe.relocs(); self.md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32); self.md.detail = True
         self.code = [(s[1], s[1] + min(s[2] or s[4], s[4]), pe.read(s[1], s[4])) for s in pe.sections if s[5] & 0x20]
+        self.all = [c[:2] for c in self.code]                                          # a call may go anywhere in these
+        if only: self.code = [(max(a, only[0]), min(e, only[1]), b[max(a, only[0]) - a:min(e, only[1]) - a]) for a, e, b in self.code if a < only[1] and e > only[0]]
         self.how, self.cov, self.ptrs, self.datarefs = {}, {}, set(), set(); self.starts, self.ends = [], {}; self.bad = set()
     def sec(self, a): return next((c for c in self.code if c[0] <= a < c[1]), None)
     def ins(self, a):
@@ -55,7 +59,7 @@ class Finder:
                 imm = i.operands[0].imm & 0xffffffff if len(i.operands) == 1 and i.operands[0].type == capstone.x86.X86_OP_IMM else None
                 if m == 'call' and imm is not None:
                     if self.sec(imm): calls.add(imm)
-                    else: clean = False
+                    elif not any(x <= imm < y for x, y in self.all): clean = False
                 if m == 'jmp':
                     if imm is not None and op in (0xEB, 0xE9): todo.append(imm)
                     break
@@ -114,13 +118,14 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     num = lambda x: int(x, 0)
     ap.add_argument('exe'); ap.add_argument('--from', dest='lo', type=num, default=0); ap.add_argument('--to', type=num, default=1 << 32)
-    ap.add_argument('--names'); ap.add_argument('--csv'); a = ap.parse_args(argv)
+    ap.add_argument('--names'); ap.add_argument('--csv'); ap.add_argument('--only', action='store_true'); a = ap.parse_args(argv)
     pe = B.PE(a.exe); names = {}
     if a.names:
         try: names = {int(v, 16): k for k, v in json.loads(B.read_file(a.names)).items()}
         except (ValueError, AttributeError): sys.exit('%s is not a names file made by find_in_exe.py --names' % a.names)
     if not pe.relocs(): print('warning: no .reloc section: functions that are only used through a pointer will be missing')
-    f = Finder(pe); exports = []
+    if a.only and not (a.lo and a.to < 1 << 32): sys.exit('--only needs --from and --to')
+    f = Finder(pe, (a.lo, a.to) if a.only else None); exports = []
     if pe.dirs and pe.dirs[0][0]:
         d = pe.base + pe.dirs[0][0]; t = pe.base + pe.u32(d + 28); exports = [pe.base + v for v in (pe.u32(t + 4 * k) for k in range(pe.u32(d + 20))) if v]
     ext = f.run([(pe.entry, 'call')] + [(x, 'call') for x in exports if f.sec(x)] + [(x, 'name') for x in names if f.sec(x)])
