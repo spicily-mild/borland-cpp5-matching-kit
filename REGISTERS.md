@@ -102,7 +102,11 @@ difference and look at the statement before it: a named local that should not be
   it is nearest to `ebp`. [confirmed] for the `esp` frame
 - Variables of **more than 10 bytes come after all smaller ones**, whatever the order in the source. [confirmed] with arrays of 10 and 11 bytes
 - Two named variables never share a slot, even in blocks that exclude each other. [confirmed]
-- The parameters and locals of an expanded inline get slots at the place of the call. [theirs]
+- The parameters and locals of an expanded inline get slots at the place of the call, between your locals before and after it. [confirmed] for a parameter whose
+  address is taken
+- A `bool` or `char` takes one byte, and two of them lie side by side; everything of 4 bytes or more starts at a multiple of 4. [confirmed]
+- Every `float` variable has a slot, also a `float` parameter of an inline. [confirmed] A `float` that is never read keeps its slot; an `int` does not
+  (WHAT_SHOWS.md section 6)
 - Temporaries of expressions come after the variables, and every statement uses the same area again. [theirs]
 
 So a frame 4 bytes too large is one variable too many. A slot in the wrong place is a declaration in the wrong place, or an inline that was written

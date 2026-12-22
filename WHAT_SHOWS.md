@@ -94,3 +94,44 @@ the step as a program and it gave the compiler's order for all 883 stretches of 
 
 To test: compile with `-O-S`. If your unsorted code already has the target's statement order, look at the instructions around the stretch, not at the
 two that are swapped.
+
+## 6. What dead code leaves behind
+The optimiser removes a store that nobody reads, but not everything around it. These traces tell you about lines that a decompiler cannot show.
+
+| source | what stays | |
+|---|---|---|
+| `int a;` or `int a = f();`, never read | nothing | [confirmed] |
+| `float a = q;`, never read | a 4-byte slot | [confirmed] |
+| `float a = 2.5f;`, never read | the slot **and** the constant behind the function (C143) | [confirmed] |
+| a struct local that is never used | its whole size in the frame | [confirmed] for 8 and 12 bytes |
+| `const char *n = "none"; n = f();` | the string `"none"`, with no reference to it | [confirmed] |
+| a member set by its constructor and again in the body of the outer constructor | both stores | [confirmed] |
+
+So: a gap in the frame that no instruction touches = an unused float or struct, or an array that is longer than you think. A string without a
+reference = a first value that was overwritten. Say in a comment that such a line is a guess.
+
+## 7. Should this local variable exist?
+The most frequent real cause behind "wrong registers" in their lessons. All [theirs]; C140 to C142, C160 and C161 are our own cases of the same kind.
+
+| the target | try |
+|---|---|
+| keeps a call result in `eax`, you copy it to `ebx` or `edi` | no local: use the call directly in the next expression or in the `if` |
+| computes the address of an array element again at each use | no reference and no pointer: write `v[i]` each time |
+| reads a member again at each use | write the member, or the accessor, each time |
+| loads a value once for a compare and two stores | a named local |
+| `mov reg,imm` to a stack slot just before a float operation | a local with that start value: `float d = 4.0f; x -= d;` |
+| one slot or register for two purposes | one variable, assigned twice |
+| the same register for the counters of two loops | one `int i;` at the top, used by both |
+| one byte-size value goes through a register and a slot around an inline | the inline takes it by value; use the inline, not its text |
+| two neighbouring 4-byte slots always used together | one struct with two members |
+
+If several functions differ in the same way, look for one common cause: an inline or a type in a header. A change that repairs one of
+them and not its neighbours is probably not what the original had.
+
+## 8. Claims that our probes did not show
+So that you do not lose time on them, or can show us the case where they hold:
+- A `volatile` local changes the order in which arguments are loaded in the whole function. Our probe: only the variable itself changed.
+- A local array without a size (`T t[] = {...}`) gets another slot than one with a size. Our probe: the same slot.
+- `char x[N] = "";` adds an empty string to the string pool. Our probe: no; its start value is one byte longer than the array, which moves later data (C24).
+- `-v -vi` gives every inline temporary a 100-byte area. Our probe: no change for three small inlines. C168 is from a file with these switches.
+- Equal ends of two branches are merged into one. (Seen by others with older Borland compilers.) Our probe with 5.02: both copies stay.

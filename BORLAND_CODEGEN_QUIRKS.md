@@ -26,14 +26,14 @@ Look at the FIRST difference between your code and the target. Read the entries 
 | what you see | look at |
 |---|---|
 | **Registers** | |
-| same instructions, `ebx`/`esi`/`edi`/`ebp` swapped | REGISTERS.md; C25, C144, C151, C12, C19, C157, C123, C163 |
+| same instructions, `ebx`/`esi`/`edi`/`ebp` swapped | REGISTERS.md; WHAT_SHOWS.md section 7; C25, C144, C151, C12, C19, C157, C123, C163 |
 | only `eax`/`edx`/`ecx` differ | REGISTERS.md section 5; C137, C164, C161, C117 |
 | an extra or missing `push`/`pop` of a register | REGISTERS.md section 3 (type conversion); C75, C52 |
 | a value is in a register, in the target on the stack (or the reverse) | C152, C25, C130, C147, C34, C15, C79 |
 | wrong registers inside one `case` of a big `switch` | C147, C130, C136 |
 | **Stack** | |
 | slots in another order | REGISTERS.md section 6; C150, C26, C44, C22, C47 |
-| the frame (`add esp,-N`) is too large or too small | C150, C33, C28, C53, C63, C136, C10, C159, C168 |
+| the frame (`add esp,-N`) is too large or too small | WHAT_SHOWS.md section 6; C150, C33, C28, C53, C63, C136, C10, C159, C168 |
 | the stack arguments are in another order, `ret N` differs | C14, C59, C95, C101, C46 |
 | **Order** | |
 | the same instructions, two of them swapped | WHAT_SHOWS.md section 5; REGISTERS.md section 7; C162, C159 |
@@ -57,11 +57,12 @@ Look at the FIRST difference between your code and the target. Read the entries 
 | another constant load (`or eax,-1`, `mov` + `inc`, `xor`) | C63, C31, C75, C88, C91 |
 | a float constant differs in the last bits, `fmul` against `fdiv` | WHAT_SHOWS.md section 2; C38, C57, C73, C101, C106, C112, C39 |
 | `fsub` against `fsubr`, `fst` + `fstp st(0)` | C76, C78, C114, C54, C35, C29 |
-| extra bytes after the function's last `ret` | C143, C73, C42, C5 |
+| extra bytes after the function's last `ret` | WHAT_SHOWS.md section 6; C143, C73, C42, C5 |
 | **Calls and missing code** | |
 | a call where you have inline code, or the reverse | C13, C77, C126, C25, C36, C103, C149 |
-| a function is missing from your object | C66, C119, C46, C28; an inline that nobody calls is not written |
-| your object holds functions or data the target lacks | O3, C81, C49, C30, C32 |
+| a destructor stores a vtable pointer more or less | O6 |
+| a function is missing from your object | O5, C66, C119, C46, C28; an inline that nobody calls is not written |
+| your object holds functions or data the target lacks | O3, O5, C81, C49, C30, C32 |
 | a warning about `Use qualified name` | C154 |
 | **Everything is shifted** | |
 | all later code moved by a few bytes | C1, L2, L3, C66, C5; first find the function with the wrong length |
@@ -97,7 +98,7 @@ In the order of their ids, that is, in the order we found them. Later entries ar
 | C21 | Branch polarity follows the written compare: `!c ? K : m` and `c ? m : K` lay out the arms in opposite order. | [1] |
 | C22 | A char array's declared size decides its place among spilled locals; a smaller/odd size that rounds to the same slot fixed the order. | [1] |
 | C23 | A call result used as a varargs argument is pushed in place; a named local computes it first (before the other pushes). | [1] |
-| C24 | `char a[64] = ""` took 68 B of `_DATA`; `= { 0 }` gave 64 B. Initialiser spelling changes data size and shifts all later data. | [1] |
+| C24 | `char a[64] = ""` took 68 B of `_DATA`; `= { 0 }` gave 64 B: the start value of the first form is one byte longer than the array (65) and is padded. Initialiser spelling changes data size and shifts all later data. | [1]; [probe] |
 | C25 | **Which variable gets a register.** Candidates are ranked by a weighted use count, the best about 30 are kept, and then registers are given out in rank order. A use in a loop counts 4 times per nesting level; a use in the statement of a plain `if` about half; a use in a `switch` case less than that. On equal weight the variable DECLARED first wins; the place of its first or last use does not matter. A variable that finds four higher-ranked ones alive at the same time lives on the stack. So a register difference can come from a variable elsewhere in the function. The chapter REGISTERS.md explains how to use this. A function containing a loop is never inlined. | [probe]: ties 56 of 56 test functions; register-or-stack predicted right for 10 of 10 fresh functions; loop and tie rules repeated 2026-12-21 |
 | C26 | A scalar's slot follows where it is declared, even against "scalars first": `bool ok = f();` at the call placed it below two struct locals. | [1] |
 | C27 | Nested `if`s and `&&` allocate differently; `if (a) if (f()) if (b)` matched where `a && f() && b` did not. A struct temp copied from a named copy (`Vec2i p = s; o->m = p;`) is built before the object is loaded. | [1] |
@@ -134,7 +135,7 @@ In the order of their ids, that is, in the order we found them. Later entries ar
 | C58 | `Mat inv = *xf; inv.inverse(); mul(p, inv, &out)` reproduced the flags copy + `rep movsd` + inline inverse; declare `out` before `inv`. A named copy of a param adds a frame slot. | [file] |
 | C59 | Stack parameters (beyond eax/edx/ecx) are in reverse of a decompiler's list. A float pair passed as `&param` is a by-value 2-float struct. | [file] |
 | C60 | Small inline helpers with reference params made one function exact (a distance helper) where the open-coded form did not; an abs macro `((x) > 0 ? (x) : -(x))` was the source's form there (not shown to be the cause). | [1] |
-| C61 | `delete p;` alone gives one null test; `if (p) delete p;` adds a second. | [file] |
+| C61 | For a class with a destructor `delete p;` already tests for null, and `if (p) delete p;` adds a second test. For a type without one (`int *`) `delete p;` calls the delete function without any test, so a single test there WAS written. | [file]; [probe] |
 | C62 | `if (*p != c) { A; return; }` then a loop gives jump-to-loop-test layout; if/else does not. | [1] |
 | C63 | `r = -1; ... r += 2;` -> `or eax,-1 / add eax,2`. `int n = strlen(s); w(n, s);` gives another arg order than `w(strlen(s), s)`. A default-constructed unused local keeps its frame space. | [file] |
 | C64 | A `switch` ending `default: return` places the LAST tested case body first: list the last compared case first in the source. | [1] |
@@ -244,4 +245,4 @@ float/double before trying spellings (pi typed as `3.14159265358979` instead of 
 
 Ids that are not in this list: C125 repeats C121, C132 and C133 are part of C130, C156 is part of C144, C166 concerned one program only.
 
-Object-file and linker quirks (O1-O4, L1-L10, T1): OBJECT_AND_LINKER_QUIRKS.md.
+Object-file and linker quirks (O1-O8, L1-L10, T1): OBJECT_AND_LINKER_QUIRKS.md.
