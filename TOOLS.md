@@ -25,7 +25,7 @@ exe of a private project, of which nothing is shown here.
 | `find_functions.py EXE` | all function starts and sizes, without another program | example and zoo: every function of the program itself found. Zoo with library: 243 of 244 public functions. Large: 13,440 of 13,849 (97%) in 45 seconds. A start marked `call` is sure; of the `pointer` ones 84% and of the `gap` ones 66% were names in the map of the large exe; the rest are static functions, catch blocks and data |
 | `calibrate.py EXE SRC .. --bcc CMD` | tries switch sets, counts functions found in the exe | example: the true set is in the first place, shared with two sets that these functions cannot tell apart |
 | `try_many.py MARKED.cpp SYM EXE ADDR SIZE` | compiles every combination of the spellings you mark, ranks them, keeps the best | example: 4 combinations, 2 different results, the right one first |
-| `relink.py PROJECT.json` | cuts everything you have not written out of the exe, links it with your objects, compares, and names the function that moved first | example: IDENTICAL with `main` cut out, and with everything cut out. Zoo: six mixtures of own and cut-out files: equal except for the order of `.reloc` (31 to 169 bytes); all four files own: IDENTICAL. **Not tried on a large exe** |
+| `relink.py PROJECT.json` | cuts everything you have not written out of the exe, links it with your objects, compares, and names the function that moved first | example: IDENTICAL with `main` cut out, and with everything cut out. Zoo: eight mixtures of own and cut-out files: equal except for the order of `.reloc` (31 to 169 bytes); all four files own: IDENTICAL. **Not tried on a large exe** |
 | `delink.py EXE SPEC.json OUT.obj` | the cutting alone, one object, with all names given by you | used by `relink.py`; its own command line was only used on the example's first edition |
 | `exe_to_res.py EXE OUT.res` | the resources of an exe as a `.res` file | zoo (version, strings, raw data): exe linked with it IDENTICAL. Icons and dialogs not tried |
 | `cmp_exe.py EXE EXE [--map MAP]` | compares two exes, skips the bytes ILINK32 leaves unset, says when only the order in `.reloc` differs | through `relink.py` |
@@ -111,5 +111,5 @@ Not verified in the kit form: 16-bit-only segments, objects from compilers other
   flagged, 2 of 93 false flags; a hint list, not a size.
 - **The private delinker**: as `relink.py`, for some thousand objects, with the masks of OBJECT_AND_LINKER_QUIRKS.md L5. Its devices for O3, O3b and
   mid-dword data are described in MATCHING_METHOD.md section 3.
-- **Permuter**: makes spellings by itself from about 20 kinds of rewriting. `try_many.py` does the same with spellings that you choose.
+- **Permuter**: makes spellings by itself from many kinds of rewriting. `try_many.py` does the same with spellings that you choose.
 - **Reloc order simulator**, **object merger**, **communal data repair**: for the last bytes of a link with many objects.

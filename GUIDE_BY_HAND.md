@@ -2,7 +2,7 @@
 
 Do the [worked example](example/README.md) after step 2: it uses steps 3 to 10 on a program of 40 lines. Unknown words are in
 [GLOSSARY.md](GLOSSARY.md). Commands are for a Linux shell in the kit's folder. We ran them on Linux with Wine; **we have not
-run the kit on Windows itself**, where the compiler runs without Wine but the `.sh` files need a Unix-like shell.
+run the kit on Windows itself**, where the compiler runs without Wine; the `.bat` files of the example are not tried.
 
 ## 1. Set up Python
 ```sh
@@ -48,7 +48,7 @@ $PYTHON -I tools/find_in_exe.py program.exe --names names.json ~/.wine-bc5/drive
 
 ## 5. Find the functions
 ```sh
-$PYTHON -I tools/find_functions.py program.exe --names names.json --to 0x401258 --csv functions.csv
+$PYTHON -I tools/find_functions.py program.exe --names names.json --to 0x4012b4 --csv functions.csv
 ```
 `--to` is where the library begins (step 4). Also open the exe in Ghidra (free): you need it to read the code. Compare the two lists. Usual mistakes:
 - An empty function is one byte (`ret`). It is often joined to its neighbour.
@@ -76,7 +76,7 @@ the time would have. Types matter more than style: signed or unsigned, `int` or 
 
 ## 8. Compare
 ```sh
-$PYTHON -I tools/try_func.py mine.cpp '@clampTo$qiii' program.exe 0x4011b8 32 \
+$PYTHON -I tools/try_func.py mine.cpp '@clampTo$qiii' program.exe 0x4011d4 30 \
     --bcc tools/wine/bcc32 --flags "-5 -O2 -k- -x-"
 ```
 The arguments are: your file, the function's name as Borland spells it, the exe, the address, and the size there. A plain wrong name
