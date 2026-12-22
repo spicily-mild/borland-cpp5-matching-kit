@@ -122,19 +122,20 @@ tier or overrides the integrated-link proof in section 4.
 
 ### 6.1 PE export ordinals
 
-Borland export name pointers are ordered by name, while the ordinal table maps a name index to an index in the export
+This holds for every PE file, not only Borland's. The export name table is sorted by name, while the ordinal table maps a name index to an index in the export
 address table. Read each row as:
 
 ```text
 name = names[i]
-ordinal = ords[i]
-rva = functions[ordinal]
+index = ords[i]              # an index, not yet the ordinal
+rva = functions[index]
+ordinal = ordinal_base + index
 ```
 
-Using `ords[i]` as a name index rotates function bodies even though the resulting RVAs and digests can still look
+Using `ords[i]` as a name index swaps function bodies even though the resulting RVAs and digests can still look
 plausible. When attributing an RVA to an export, check the ordinal table explicitly and keep the raw name index and
 function-table index distinct in the evidence record. The target in TOOLCHAIN_IDENTIFICATION.md section 8 has a single
-export, so in practice this bites when you hash your own probe DLL, not the target: a rotated index still yields
+export, so in practice this bites when you hash your own probe DLL, not the target: a swapped index still yields
 plausible RVAs and digests.
 
 ### 6.2 Boundary evidence: caller, ret, padding
@@ -145,10 +146,11 @@ Do not treat all function-boundary evidence as equal.
   with the inventory.
 - Weaker but real: NOP padding ending exactly at the committed length, followed by a single decoded `ret` at that
   length.
-- A decoder must treat `C2 imm16` as a valid `ret` boundary, not only `C3`. A first-`ret` hasher that searches for the
-  byte `C3` works until a body ends `C2 imm16`; it then truncates the window, which yields a wrong digest rather than a
-  merely different one. Decode the instruction stream and stop at the first `C3`, `C2`, `CB` or `CA`, including
-  `66`-prefixed and x87 bodies.
+- **Decode; do not search for the byte `C3`.** A function can end in `C2 imm16` (`ret n`), and the byte `C3` also occurs inside
+  other instructions. A byte search then stops too early or runs into the next function, and the digest is that of the wrong
+  bytes. Decode instruction by instruction and accept `C3`, `C2`, `CB` and `CA` as returns.
+- **The first `ret` is not always the end.** A function may have several returns, and a jump table or float constants may follow
+  the last one. The end is where the next proven start (minus padding) lies.
 
 Record which kind of evidence was seen. Never label padding-only evidence as caller-backed, and never let either kind
 replace a strict compare or an integrated link.

@@ -2,7 +2,8 @@
 
 How the private project pinned its target to **Borland C++ 5.02** (bcc32 5.2) + **ILINK32** + **TASM32 5.2** for its
 assembler modules, written as a method. Figures are that project's measurements; "not measured" marks what we only read or
-inferred. Nothing here was measured on a TLINK32-linked target: read the TLINK32 notes (section 2) as what our test links showed.
+inferred. Sections 1 to 7 were not measured on a TLINK32-linked target: read the TLINK32 notes (section 2) as what our test links
+showed. Section 8 is another project's TLINK32-linked target.
 
 ## 1. Release map (what we read in installation trees and measured)
 | release | bcc32 | RTL banner in `C0NT.ASM` (startup source) | RTL DLL | linkers in the tree | status |
@@ -40,11 +41,12 @@ heap reserve/commit, and the file characteristics flags (generic PE values; not 
 tell TLINK32 from ILINK32** (both 5.02 linkers write it); the section names, the `.idata` flags and the TLS directory size
 do. We have not measured what 5.0's TLINK32 writes. ILINK32's timestamp field is uninitialised memory (the target's
 timestamp reads as a date in 2032); two ILINK32 runs of the same input differed only in the timestamp field (our notes
-record 2 changed bytes; the command was not recorded). We did not measure TLINK32's timestamp.
+record 2 changed bytes; the command was not recorded). **Do not date an exe by this field**: on 2026-12-21 one test program
+linked with ILINK32 and with TLINK32 (2.0.68.0) got a stamp in the year 2065 from both.
 
 A real TLINK32-linked target agrees with the TLINK32 column: the 1996-era Win32 exe in section 8 has `CODE`/`DATA`
 sections and `.idata` characteristics `0xC0000040` (the write flag set), and it has no `.text`. That is a target-side
-observation, not a run of TLINK32: we still have not linked with it, and we do not know which point release wrote it.
+observation: which TLINK32 release wrote that exe is not known.
 
 Link with a response file: startup object, our objects, import and RTL libraries (why a response file: OBJECT_AND_LINKER_QUIRKS.md L6; the order seen in the target: section 3, step 2, and L1).
 
@@ -108,12 +110,13 @@ Ours: all 10,118 paths and sizes equal a public copy of the 5.02 tree, and `BCC3
 `TLINK32.EXE`, `CW32*.LIB`, `C0W32.OBJ`, `C0X32.OBJ`, `IMPORT32.LIB`, `CW3230*.DLL` have identical hashes. A patched
 compiler would show here.
 
-**Where a 5.5 tree comes from.** The 5.02 tree cannot be downloaded; it is commercial media. 5.5 is the exception among
+**Where a 5.5 tree comes from.** 5.02 was sold on CD; we give no download for it. 5.5 is the exception among
 the releases in section 1: Borland published it as a free command-line toolset (`freecommandLinetools.exe`, about 8.9 MB,
-registration required), and copies of that file still circulate after the vendor download moved. Ours came from the
+registration required), and copies of that file still circulate. The copy described here (LunarLaurus's) came from the
 Internet Archive item `BorlandC55`: `Borland C++ 5.5.zip`, 8,970,327 B, SHA-1
 `6383807bdfdef9ff87a993a83f9fe9833e074783`. The item carries no licence URL and we did not establish the upload's licence
-status, so treat it as one route to the bits, not as publisher authorisation. Do not redistribute the tools from your own
+status, so treat it as one route to the bits, not as publisher authorisation. (Checked again on 2026-12-21: the same size and
+SHA-1, and the unpacked `BCC32.EXE`, `CPP32.EXE` and `ILINK32.EXE` have the hashes in section 8.) Do not redistribute the tools from your own
 repository; publish the hashes and a pointer.
 
 The ZIP holds `freecommandLinetools.exe`, an InstallShield self-extractor with its payload in an embedded CAB. We did not
@@ -123,8 +126,8 @@ left behind. The result is an ordinary install tree (`BIN`, `INCLUDE`, `LIB`); `
 table in section 8 before trusting any build made from the tree.
 
 **What a 5.5 tree cannot do for a 5.02 project.** Two things do not transfer. The linker is not the linker: 5.5 ships
-ILINK32 5.0.1.1, while both 5.02 linkers in section 2 write linker version 2.25; it will not reproduce a 2.25 stamp or the
-`CODE`/`DATA` layout of a TLINK32-linked target, so link with it to compare bodies, not to rebuild an image. The libraries
+ILINK32 5.0.1.1, a later program than the two 5.02 linkers in section 2. What it writes into the PE header was not measured, so
+do not expect it to rebuild the image of a target linked with an older linker; link with it to compare function bodies. The libraries
 are not the libraries either: the 5.5 RTL is a later build than `CW3230*.DLL`, so the module scan in section 3 must run
 against the candidate's own libraries, never a 5.5 `.lib` substituted for a 5.02 one.
 
@@ -159,7 +162,8 @@ against the candidate's own libraries, never a 5.5 `.lib` substituted for a 5.02
 
 ## 8. Cross-project data point: a TLINK32-linked 1996 Maxis exe
 
-A second project rebuilt four C++ leaves in a 1996 Maxis Win32 title and can corroborate section 2 from the target side.
+Contributed by LunarLaurus (pull request #1); "we" in this section is that project, except where 5.02 is named. It rebuilt four
+small C++ functions ("leaves": they call nothing) in a 1996 Maxis Win32 title and supports section 2 from the target side.
 Its input is the Win95 build: 688,128 B, PE32 i386, image base `0x400000`, six sections, SHA-256
 `36EAAF6E37BBFE4A2A9400360953CBC24939E555B65ED1ECD4BAE07D3C0F2F9C`. Nothing here is a claim about the 5.02-linked exe
 described above.
@@ -167,10 +171,8 @@ described above.
 **The target is TLINK32-linked.** Its section table matches the TLINK32 column in section 2: the sections are named
 `CODE` and `DATA` (no `.text`), and `.idata` has characteristics `0xC0000040`, i.e. the write flag set. It also carries
 `**BCCxh1`, a `Borland32` module name and no Rich header, and its only export is the Borland runtime's
-`__GetExceptDLLinfo`. This is a target-side observation on a real exe, not a run of TLINK32: we have still not linked
-with it, and the point release that wrote the file is unknown. Its COFF timestamp reads 2023-03-15, which cannot be a
-build date; section 2 records ILINK32 leaving that field uninitialised, which is consistent with a Borland linker, but
-TLINK32's timestamp has not been measured.
+`__GetExceptDLLinfo`. The point release that wrote the file is unknown. Its COFF timestamp reads 2023-03-15, which cannot be a
+build build date. Section 2 shows that both 5.02 linkers write a meaningless stamp, so this is no contradiction.
 
 **The rebuild used the other linker.** The staged tree is the free 5.5.1 command-line toolset from section 5 (`bcc32`
 5.5.1, `cpp32`, `ilink32` 5.0.1.1). It ships no TLINK32, so the four leaves were linked into a probe DLL with ILINK32 and
@@ -192,7 +194,7 @@ differ. A driver-only pin cannot certify a body; record the driver, the preproce
 **Four leaves, 131 regions.** Built with `bcc32 -c -3` and optimisation off, all four reproduced the target bytes:
 
 | shape | bytes | body SHA-256 | regions |
-|---|---|---:|---:|
+|---|---|---|---:|
 | empty stack frame | `55 8B EC 5D C3` | `7178BC05F1E5707E6C3DAE3E068488F3DF05D53B0E5EB728EDD1ABC56533F087` | 61 |
 | constant true | `55 8B EC B0 01 5D C3` | `8C802CFF817FDF6FE5A54E1838577F97A5B842EA2A87EF4FAF70ABD2B500B8EB` | 36 |
 | constant zero | `55 8B EC 33 C0 5D C3` | `ADF5734CB19952EF6A8FF664E1ED762459032712AD8F47669DB4E934F719EBB2` | 27 |
@@ -201,12 +203,21 @@ differ. A driver-only pin cannot certify a body; record the driver, the preproce
 The 131 is not a function count: one 5-byte body sits at 61 distinct places in the inventory; the next two shapes at 36
 and 27, and the last at 7. That is the case behind MATCHING_METHOD.md section 6.3.
 
-**Flags that do not transfer.** This target was built with `-3` and optimisation off. The same four sources built with
-`-O2` lose the `55 8B EC` / `5D C3` frame and become a bare `ret`, so they cannot match at all. A project matching an
-unoptimised build must not start from our `-5 -O2` base: `-O2` output is not a closer variant of this target, it is a
-different body.
+**Flags that do not transfer.** This target was built with `-3` and optimisation off. The same sources built with `-O2` lose
+the `55 8B EC` / `5D` frame, so they cannot match. We repeated this with bcc32 5.2 (5.02) on the same four shapes:
+
+| switches | empty / true / zero | first argument | where the next function starts |
+|---|---|---|---|
+| `-3` | frame kept | frame kept | at once: no padding between functions |
+| `-3 -k-` | no frame | frame kept (it reads the stack) | at once |
+| `-3 -O2` | no frame | frame kept | next multiple of 4, filled with `nop` |
+| `-3 -O2 -k` | frame kept | frame kept | next multiple of 4, filled with `nop` |
+
+So two things tell you the switches before you match anything. **A frame in a function that does not need one** means `-k`, or no
+optimisation. **No padding between functions** means no `-O2`. A project matching an unoptimised build must not start
+from our `-5 -O2` base.
 
 **What this proves, and what it does not.** The four sources compile and link to the measured bytes with the pinned tree,
 so the loop from committed source to a verified body works on 5.5.1 as it does on 5.02. It does not pin the point
-release: 5-8 byte bodies are weak release discriminators, the 131 regions are heuristic boundaries rather than linker
+release (bcc32 5.2 gives the same four bodies with `-3`): 5-8 byte bodies are weak release discriminators, the 131 regions are heuristic boundaries rather than linker
 symbols, and none of this upgrades the target's toolchain status beyond family.
