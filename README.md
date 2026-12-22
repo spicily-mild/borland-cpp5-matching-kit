@@ -1,48 +1,58 @@
 # Borland C++ 5.x matching kit
 
-Notes and small tools from a project that rebuilds a retail Win32 exe from C++ so that it compiles, with the original
-toolchain, to a byte-identical exe. That target was built with **Borland C++ 5.02** (bcc32 5.2), linked with **ILINK32**
-and has a few **TASM32** modules.
+**Matching** means writing C++ source that, compiled with the original compiler, gives exactly the bytes of an existing
+program. You then know that your source does the same as the program, because it *is* the same program. What you write is a
+reconstruction: the original names and comments are gone, and the kit cannot bring them back.
 
-**Who it is for:** another project matching a Borland C++ 5.x Win32 exe of the same era, in particular one built in 1996
-and linked with TLINK32. Most of what follows is about bcc32 5.02 code generation and the OMF objects it writes; the
-linker notes were measured on ILINK32 and say where TLINK32 was not measured. **All codegen entries are bcc32 5.2; 5.0
-and 5.01 codegen is not measured.**
+This kit is for Win32 programs made with **Borland C++ 5.x** (about 1996 to 1999). It holds a step-by-step guide, small Python
+tools, a worked example, and what we learned about the compiler and linker. It comes from a private project that rebuilt a
+whole retail exe this way: the relinked exe is byte-equal apart from bytes the linker leaves unset.
 
-Cross-project contributions are welcome, but they are kept separate from the measurements above: each one names its
-compiler tree, evidence scope, and what was not measured. A TLINK32-linked target from another project is in
-`TOOLCHAIN_IDENTIFICATION.md` section 8, and section 5 records where a free 5.5.1 tree came from and how to check it.
+**Is it for you?** You need basic C++ and the patience to read some x86 assembly. You do not need to know Borland's tools. If
+your program was not made with Borland C++, stop here: other compilers need other kits. `tools/identify.py` tells you.
 
-## Files
+## Start here
+1. Get the tools ready: [GUIDE_BY_HAND.md](GUIDE_BY_HAND.md), steps 1 and 2.
+2. Do the [worked example](example/README.md). It goes from an "unknown" exe to an identical one that you linked.
+3. Then choose a route for your own program:
+   - **By hand:** go on with [GUIDE_BY_HAND.md](GUIDE_BY_HAND.md).
+   - **With Claude:** [WITH_CLAUDE.md](WITH_CLAUDE.md), with a ready `CLAUDE.md` and two skills to copy. Read the guide too: you
+     have to be able to check the work.
+
+You need: Python 3, `capstone` (a Python disassembler), a Borland compiler you hold legally, and on Linux also Wine.
+
+## What is here
 | file | read it when |
 |---|---|
-| `TOOLCHAIN_IDENTIFICATION.md` | first: which release and linker built your exe (banner, PE fields, RTL scan, codegen), flag calibration, Wine set-up |
-| `MATCHING_METHOD.md` | before matching: strict vs lenient compare, stop rule, `functional` tier, partial files and the dword rule, preflight vs full relink, counting progress in bytes |
-| `BORLAND_CODEGEN_QUIRKS.md` | while matching: source form -> generated code, looked up by the first differing instruction |
-| `OBJECT_AND_LINKER_QUIRKS.md` | when an object or a link does not come out as expected |
-| `TOOLS.md`, `tools/` | the copied tools and what the uncopied ones do |
+| `GUIDE_BY_HAND.md` | first: all steps in order |
+| `example/` | to learn the steps on a small program with a known answer |
+| `WITH_CLAUDE.md`, `claude/` | you want Claude to do part of the work |
+| `GLOSSARY.md` | a word is unknown; also the table of outside tools |
+| `TOOLS.md`, `tools/` | how to call each tool, and how it was tested |
+| `TOOLCHAIN_IDENTIFICATION.md` | which compiler, linker and switches made your exe |
+| `MATCHING_METHOD.md` | comparing, when to stop, linking part of a program, counting progress |
+| `BORLAND_CODEGEN_QUIRKS.md` | your function differs: look up the first differing instruction |
+| `OBJECT_AND_LINKER_QUIRKS.md` | an object or a link does not come out as expected |
 
-Every entry keeps its evidence status: measured on how many functions, a single observation, a probe on generated code,
-or open. A spelling that matched once is something to try, not a rule. Figures are the source project's own, at the time
-of writing (December 2026): 1,277 files linked from source (67.52% of the code to reconstruct, by from-source bytes); headline
-matched share 67.579% (status-table bytes). The two figures are counted differently (MATCHING_METHOD.md section 5).
+## How far to trust it
+Every quirk says how it was seen: on how many functions, once, on a test program, or not explained. A spelling that worked
+once is something to try, not a rule. **All code-generation entries are for bcc32 5.2, the compiler of Borland C++ 5.02.** 5.0, 5.01
+and 5.5 were not measured by us; section 8 of `TOOLCHAIN_IDENTIFICATION.md` has another project's first results with 5.5.1. The
+linker notes are for ILINK32; the older TLINK32 was only used for small test links.
+
+Contributions from other projects are welcome. They are kept apart from our measurements and name their author, their compiler
+and what was not measured.
 
 ## Not included, and why
-- **The reconstruction itself** (our C++ sources and headers): private. Code examples here are a few lines written fresh
-  for each quirk, with generic type names.
-- **Third-party source** (code of another project we compile against): copyrighted; not
-  quoted, and its class names are replaced by generic ones.
-- **Retail bytes, disassembly of the target exe, its addresses, data files**: none. Instruction patterns are written as
-  generic examples (`mov bl,1 / test / jne / xor ebx,ebx`).
-- **Compilers, linkers, libraries**: none. Use copies you hold legally.
-- **Project tables** (function lists, names, link list) and the tools that need them (TOOLS.md lists them by what they do).
+- **The private reconstruction**: none of its source, names, addresses or tables. Code examples were written fresh.
+- **Third-party source**: not quoted.
+- **Bytes or disassembly of the retail exe**: none. Instruction patterns are generic examples.
+- **Compilers, linkers, libraries, or programs made with them**: none. The example is source only, because a compiled exe
+  would contain Borland's library code.
 
 ## Licence
-- **Tools** (`tools/*.py`): GPL-3.0-or-later (`LICENSE`).
-- **Documentation** (`*.md`): CC BY-SA 4.0 (`LICENSE-docs`).
+- **Tools** (`tools/`, `example/`): GPL-3.0-or-later (`LICENSE`).
+- **Documentation** (`*.md`, including `claude/`): CC BY-SA 4.0 (`LICENSE-docs`).
 
-Free to use, copy and share. A changed version that you pass on must stay under the same licence, with its source.
-Compilers, linkers and libraries are not included; use copies you hold legally.
-
-**Improvements are welcome back:** if you fix a tool, confirm or refute a quirk, or measure something marked `[open]`
-(another bcc32 release, TLINK32), please open an issue or a pull request here so every Borland project gets it.
+You may use, copy and share everything. A changed version that you pass on must stay under the same licence, with its source.
+If you fix a tool, confirm or refute a quirk, or measure something marked `[open]`, please open an issue or a pull request.

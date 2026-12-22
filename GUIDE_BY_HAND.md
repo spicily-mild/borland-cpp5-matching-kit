@@ -1,0 +1,121 @@
+# From an unknown exe to a relinked one, by hand
+
+Do the [worked example](example/README.md) after step 2: it uses steps 3 to 10 on a program of 40 lines. Unknown words are in
+[GLOSSARY.md](GLOSSARY.md). Commands are for a Linux shell in the kit's folder. We ran them on Linux with Wine; **we have not
+run the kit on Windows itself**, where the compiler runs without Wine but the `.sh` files need a Unix-like shell.
+
+## 1. Set up Python
+```sh
+python3 -m venv .venv
+.venv/bin/pip install capstone
+export PYTHON=$PWD/.venv/bin/python
+```
+
+## 2. Set up the compiler
+You need a copy of the release that made your program. Most programs of 1997 and 1998 point to Borland C++ 5.02, which was sold on
+CD. The later 5.5 was given away free; where to find it is in `TOOLCHAIN_IDENTIFICATION.md` section 5. Use 5.5 to learn, but it is a
+different compiler: expect some functions of a 5.02 program never to match with it.
+
+On Linux: install Wine, then copy an installed compiler folder to `~/.wine-bc5/drive_c/BC5`. No installer is needed. `BIN/BCC32.CFG` in
+that folder must name the include and library folders:
+```
+-IC:\BC5\INCLUDE
+-LC:\BC5\LIB
+```
+Test it: `tools/wine/bcc32` with no arguments prints the version and the list of switches. Another place: set `BC5_DIR='C:\OTHER'`.
+
+## 3. Identify the compiler and linker
+```sh
+$PYTHON -I tools/identify.py program.exe
+```
+It prints the clues and what they point to. The year in the run-time library's banner gives the release; the section names and two
+other header fields give the linker. Ignore the time stamp: Borland's linkers write nonsense there. If the exe is packed or has no
+`Borland C++` text, solve that first.
+
+## 4. Mark the library code
+A large part of the exe is Borland's own library. You never write source for it.
+```sh
+$PYTHON -I tools/find_in_exe.py program.exe ~/.wine-bc5/drive_c/BC5/LIB/CW32.LIB ~/.wine-bc5/drive_c/BC5/LIB/CW32MT.LIB
+```
+The library with the most modules found is the one that was linked (`CW32` is single-threaded, `CW32MT` multi-threaded). Many
+modules are in both, so expect both numbers above zero. The printed address range is mostly library; your work is before it. Do the
+same for class libraries such as OWL or MFC if the program used one.
+
+## 5. Find the functions
+Open the exe in Ghidra (free) and let it analyse. Export or note the start and end of each function. Know its usual mistakes:
+- An empty function is one byte (`ret`). It is often joined to its neighbour.
+- Constants and jump tables can follow a function. They are not code.
+- Functions that are only called through a pointer or a vtable may be missing.
+
+With `-O2`, every function starts at a multiple of 4 and the gap is filled with `nop`. Without `-O2` there is no gap.
+A start is proven when a `call` goes there, or when your compiled function matches there. Correct the list as you go.
+
+## 6. Find the switches
+You need source you trust: a library that was built into the program and whose source is public, or a few tiny functions you can
+write without doubt.
+```sh
+$PYTHON -I tools/calibrate.py program.exe known.cpp --bcc tools/wine/bcc32
+$PYTHON -I tools/calibrate.py program.exe known.cpp --bcc tools/wine/bcc32 --base "-5 -O2 -k-"
+```
+The first command tries common sets; the second adds one switch at a time to the best one. Switches with an equal score cannot be
+told apart by these functions; use more functions. Clues before you start: arguments in `eax`, `edx`, `ecx` mean `-pr`; `push ebp` in a
+function that needs no frame means `-k` or no optimisation. **Do not go on until about ten functions are byte-equal.** With wrong switches
+all later work is wasted.
+
+## 7. Write one function
+Start small: 20 to 100 bytes, few calls, no floating point. Read the assembly and Ghidra's C, then write plain C++ as a programmer of
+the time would have. Types matter more than style: signed or unsigned, `int` or `short`, and the offsets of class members.
+
+## 8. Compare
+```sh
+$PYTHON -I tools/try_func.py mine.cpp '@clampTo$qiii' program.exe 0x4011b8 32 \
+    --bcc tools/wine/bcc32 --flags "-5 -O2 -k- -x-"
+```
+The arguments are: your file, the function's name as Borland spells it, the exe, the address, and the size there. A plain wrong name
+prints the names in your object. The answer is on the first line:
+- `SAME-SHAPE`: equal apart from addresses. Check by eye that it calls the right functions; only the final link proves that.
+- `DIFF 86.7%`: not equal. The lines with `+` are only in the target, `-` only in yours.
+- `REGISTERS-ONLY`, `SLOTS-ONLY` (with `-S` or `-s`): a hint for you. **It is not a match.**
+
+## 9. Read the difference
+Work only on the **first** difference; later ones often come from it. Then look it up in `BORLAND_CODEGEN_QUIRKS.md`. Common causes:
+
+| you see | try |
+|---|---|
+| one number differs, in `[reg+N]` | a wrong class layout, not wrong code |
+| extra `pop`/`ret` in the middle | early `return` in the original, or the reverse |
+| `jl` against `jb` | signed against unsigned |
+| the frame size (`sub esp, N`) differs | a local variable too many or too few |
+| all equal, other registers | order of declarations, a temporary variable, or an inline function |
+
+Try two to four spellings at a time. **Stop after two rounds that do not move the first difference.** Write down what you tried and go
+to the next function. Some functions depend on compiler state that you cannot see yet; they often solve themselves when the
+rest of the file is there. An almost equal function counts as zero.
+
+## 10. Link
+Matched functions prove little until they are linked. To link before everything is written, the rest of the program is cut out of
+the exe as object files ("delinking"):
+```sh
+$PYTHON -I tools/delink.py program.exe rest.json rest.obj
+```
+`rest.json` lists the ranges and names (run the tool without arguments for the format). You work the numbers out like this:
+- **Code range:** from the function list. An object file is one run of code; cut only at function starts.
+- **Data range:** the addresses its code uses. Objects lie in the same order in code and in data.
+- **Names:** the tool prints every address that has no name yet. Name it and run again.
+
+Then link with a response file and compare whole exes:
+```sh
+tools/wine/ilink32 @link.rsp
+$PYTHON -I tools/cmp_exe.py program.exe mine.exe
+```
+`example/relink.sh` shows a complete response file. Use one even for a small link: on the command line ILINK32 drops an object. If the
+first difference is early in `.text`, some function has the wrong *length* and everything after it moved. Fix lengths first.
+Our single-object delinker is enough for small programs. For a large one you will have to extend it (`MATCHING_METHOD.md` sections 3 and 4).
+
+## 11. Count honestly
+Count **bytes of functions that are identical in a passing link**, divided by the bytes you have to write (without library code). Do not
+count functions: the small ones come first and flatter you. Keep "compiles and behaves the same" as a separate number.
+
+## 12. When to stop
+You are done when `cmp_exe.py` says `IDENTICAL`. You may also stop earlier: a program that is 90% matched and links with the rest
+delinked can already be studied and changed. Decide what you need before you spend months on the last functions.

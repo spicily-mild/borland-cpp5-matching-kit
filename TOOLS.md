@@ -1,5 +1,24 @@
 # Tools
 
+## Added in December 2026 (`kit-2`)
+All were run on the worked example on 2026-12-21, with Borland C++ 5.02 under Wine 9.0. That is a small program: treat them as tested on
+small programs only. Run them with `python3 -I`; without arguments they print their usage.
+
+| file | what it does | result on the example |
+|---|---|---|
+| `identify.py EXE` | compiler release and linker from header fields and strings | 1996 banner, ILINK32 3 of 3 signs: correct |
+| `find_in_exe.py EXE OBJ\|LIB ..` | address of each compiled function; or how many library modules are in the exe, and where | 5 of 5 functions of the right source found, 4 of 5 of the wrong one; `CW32.LIB` 108 of 942 modules, `CW32MT.LIB` 87 of 955 (linked: `CW32.LIB`). `IMPORT32.LIB` always gives 0: its modules hold no code |
+| `calibrate.py EXE SRC .. --bcc CMD` | tries switch sets, counts functions found in the exe | the true set is in the first place, shared with two sets that these functions cannot tell apart |
+| `delink.py EXE SPEC.json OUT.obj` | cuts one object out of an exe, ready to link again (needs capstone) | `main.obj` cut out, linked with the matched `shapes.obj`: exe identical |
+| `cmp_exe.py EXE EXE` | compares two exes, skips the bytes ILINK32 leaves unset | `IDENTICAL`, 80 unset bytes skipped; with one function 4 bytes short: `DIFFERENT` |
+| `omf_write.py` | module used by `delink.py`: writes Borland object records | through `delink.py` |
+| `wine/bcwine`, `wine/bcc32`, `wine/ilink32` | run the Borland tools under Wine | used for everything above |
+
+`delink.py` and `omf_write.py` are simplified from the private project's delinker, which rebuilt a retail exe of several megabytes. The
+simplified form has not been used on a large exe. Not in it: startup and exit tables, communals, keep-references for objects nobody uses.
+`find_in_exe.py`, `calibrate.py`, `identify.py` and `cmp_exe.py` were written new for the kit.
+`try_func.py` now also accepts a relative path for `--bcc`.
+
 ## Copied (in `tools/`; adapted from a private project; paths are arguments)
 Python 3 standard library plus `capstone` (`pip install capstone`). Run with `python3 -I`. They read objects and exes only.
 
