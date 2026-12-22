@@ -7,7 +7,7 @@ observations; see TOOLCHAIN_IDENTIFICATION.md for what we measured about TLINK32
 ## 1. What an object contains (bcc32 5.02 OMF)
 | id | behaviour | ev. |
 |---|---|---|
-| O1 | Inline functions, template members, vtables and type descriptors are communals (`COMDEF 0xB0` virtual segments, LEDATA segment index 0x4000+n), one per name, in the object's own order. | all objects |
+| O1 | Inline functions, template members, vtables and type descriptors are communals (`COMDEF 0xB0` virtual segments, LEDATA segment index 0x4000+n), one per name, in the object's own order. From bcc32 5.3 on ALL functions that are not `static` are stored so (`TOOLCHAIN_IDENTIFICATION.md`, section 5). | all objects |
 | O2 | A vtable communal is `[type descriptor ptr][0][0][slots...]`: outside its fixups all zero, so it cannot be located in the exe by bytes alone (use RTTI). | measured |
 | O3 | **`_DATA` that nothing references does not reach the exe.** The literal of a default argument in a header's inline function goes into the `_DATA` of an object that includes the header, used or not. ILINK32 leaves such a segment out when no fixup points into it. So your object can hold data that the target lacks, and both are right. In our big relink the segment stayed in, and we stripped it before linking; we do not know what kept it there. | [probe] 2026-12-21: three small objects (a header default argument in two forms, a static array), all left out by ILINK32 of 5.02, and kept when referenced; also reported by [starsiege-decompilation](https://github.com/leechristensen/starsiege-decompilation) |
 | O3b | Same in a tail part: header literals at the start of its `_DATA`, which the target has once at the original file's first literal. Modelled the same way. | measured |

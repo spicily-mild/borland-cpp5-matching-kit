@@ -13,7 +13,8 @@
 
 ## The tools of the second edition (December 2026)
 Run them with `python3 -I`; without arguments they print their usage and an example. All were run on 2026-12-21 with Borland C++ 5.02 under
-Wine 9.0. **Example** is the program in `example/`. **Zoo** is a second test program, written for this test and not in the kit: four C++ files with
+Wine 9.0; the figures in the table are for 5.02. **With the free 5.5.1** the whole example ends in IDENTICAL too, and so does a test program with virtual functions, a
+template and static functions when both its files are own objects; with one or both cut out it is equal except for the order of `.reloc`. The other tests in the table were not repeated with it. **Example** is the program in `example/`. **Zoo** is a second test program, written for this test and not in the kit: four C++ files with
 virtual functions, a template, exceptions, static constructors, two kinds of `switch`, a callback and resources. **Large** is the 3 MB
 exe of a private project, of which nothing is shown here.
 
@@ -35,7 +36,7 @@ exe of a private project, of which nothing is shown here.
 On Windows the wrappers in `wine/` are not needed: put the compiler's `BIN` folder in `PATH` and use `--bcc bcc32` and `--ilink ilink32`. The
 example has `.bat` files. **Neither has been tried on Windows.**
 
-What we met while testing (5.02 only):
+What we met while testing (with 5.02):
 - `brcc32` under Wine wrote an EMPTY `.res` (32 bytes) without any error when a folder in the path began with a dot (`.cache`). Move the files.
 - ILINK32 adds 2 to the priority byte of every `_EXIT_` record (static destructors); `_INIT_` records stay as they are: 6 of 6 records
   whose object we could compare. `relink.py` takes the 2 off when it cuts.
@@ -45,6 +46,11 @@ What we met while testing (5.02 only):
 Limits of `relink.py`: the exe needs its `.reloc` section; TLS variables are not handled; while something is cut out, the order in `.reloc` can differ.
 `delink.py` is simplified from the private project's delinker, which rebuilt a retail exe of several megabytes; the simplified form has
 not been used on one.
+
+**Objects of 5.3 and later** (5.5.1 is one) hold every function in a virtual segment. `borland_omf.py` sees this by the compiler's name in the object, and
+`own_functions()` lists them; before this the tools found "0 of 0 functions". For 5.02 objects nothing changed: a test program with inline functions, virtual classes and a template
+gave the same output before and after. What 5.5.1 does differently for you is in `GUIDE_BY_HAND.md`, step 2.
+`find_functions.py --only` reads no code outside `--from`/`--to`: use it when you may not disassemble the library in the exe.
 
 ## Copied (in `tools/`; adapted from a private project; paths are arguments)
 Python 3 standard library plus `capstone` (`pip install capstone`). Run with `python3 -I`. They read objects and exes only.
@@ -93,7 +99,8 @@ Not tested: a FIXUPP after LIDATA against linked bytes (TLINK32 refuses it: "Err
 and the libraries never emit it), a LIDATA record in a virtual segment (index 0x4000 + n). The `dup (?)` of an uninitialised
 segment emits no record at all, so it reads as absent bytes, as with LEDATA.
 
-Not verified in the kit form: 16-bit-only segments, objects from compilers other than bcc32 5.2/5.3.
+Not verified in the kit form: 16-bit-only segments, objects from compilers other than bcc32 5.2, 5.3 and 5.5.1. `borland_demangle.py` does not
+know the template names of 5.5.1 (`@%largest$i%$qpxii$i` comes back marked `?`); its other names were not tested.
 
 ## Not copied (they depend on the private project's tables and link set-up); what they do
 - **Per-file report**: places every public function of an object in the target (unique exact byte match with

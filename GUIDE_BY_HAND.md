@@ -12,10 +12,42 @@ export PYTHON=$PWD/.venv/bin/python
 ```
 
 ## 2. Set up the compiler
-You need a copy of the release that made your program. Most programs of 1997 and 1998 point to Borland C++ 5.02, which was sold on
-CD. Borland once gave the later 5.5 away free. We have not tested it; use a copy you trust and hold legally. It is a
-different compiler: expect some functions of a 5.02 program never to match with it.
+To finish a program you need the release that made it. Most programs of 1997 and 1998 point to Borland C++ 5.02, which was sold on CD. To learn the
+method, the free 5.5.1 is enough. Choose one:
 
+### The free Borland C++ 5.5.1
+Borland gave the command-line tools of C++Builder 5 away free in 2000. Its successor still serves the file (seen on 2026-12-21, 8,935,988 bytes):
+`https://altd.embarcadero.com/download/bcppbuilder/freecommandLinetools.exe`
+```
+SHA-256  433b44741f07f2ad673eb936511d498c5a6b7f260f98c4d9a6da70c41a56d855
+SHA-1    e41b9488f0c17dce3c902b07e6aa423c9fca8edb
+```
+No installer is needed. On Linux, with Wine and 7z, in the folder of the download:
+```sh
+sha256sum freecommandLinetools.exe
+7z x -ounpacked freecommandLinetools.exe
+```
+**Now read `unpacked/license.txt`, and go on only if you accept it.** In plain words, and the text itself is what counts: it is for you
+personally, to make and test programs that you create. You may not pass the tools on, and you may not disassemble them. That includes the libraries: they
+are inside every exe you build, so look only at your own code there (`find_functions.py` has `--only` for this; do not open the library part in Ghidra).
+```sh
+export WINEPREFIX=~/.wine-bcc55; wineboot -i
+mv unpacked "$WINEPREFIX/drive_c/BCC55"
+printf -- '-IC:\\BCC55\\INCLUDE\r\n-LC:\\BCC55\\LIB;C:\\BCC55\\LIB\\PSDK\r\n' > "$WINEPREFIX/drive_c/BCC55/Bin/bcc32.cfg"
+printf -- '-LC:\\BCC55\\LIB;C:\\BCC55\\LIB\\PSDK\r\n' > "$WINEPREFIX/drive_c/BCC55/Bin/ilink32.cfg"
+export BC5_DIR='C:\BCC55' LIBDIR='C:\BCC55\LIB'
+```
+**Good for:** the whole worked example, learning, first tries at functions. **Not good for:** finishing a 5.02 program. Compiler, linker and
+libraries are all later ones. Of 21 small functions, 14 came out the same as with 5.02 (switches `-5 -O2 -k- -x-`). So a function that differs with 5.5.1 may be right
+with 5.02: do not change good source to please 5.5.1.
+
+What is different when you work with 5.5.1:
+- **Its linker leaves out a function that nothing refers to.** It is in your object but not in the exe; `relink.py` says so.
+- `static` functions have no names in the object. The tools show them as one block, and `try_func.py` cannot pick one out.
+- `find_in_exe.py` lists inline functions too, because the object does not tell them apart. One of them may stand in the part of another source file.
+- Template functions have other names: `@%largest$i%$qpxii$i` where 5.02 writes `@largest$qpxii`. `try_func.py` prints the names in your object.
+
+### Borland C++ 5.02
 On Linux: install Wine, then copy an installed compiler folder to `~/.wine-bc5/drive_c/BC5`. No installer is needed. `BIN/BCC32.CFG` in
 that folder must name the include and library folders:
 ```
@@ -24,12 +56,15 @@ that folder must name the include and library folders:
 ```
 Test it: `tools/wine/bcc32` with no arguments prints the version and the list of switches. Wine may print `Read access denied for device`; that is harmless. Another place: set `BC5_DIR='C:\OTHER'`.
 
+The commands from here on are written for 5.02 in `~/.wine-bc5`. For 5.5.1 put your own library paths in their place: `~/.wine-bcc55/drive_c/BCC55/Lib/cw32.lib`,
+`cw32mt.lib`, `c0x32.obj`, `c0w32.obj` (small letters).
+
 ## 3. Identify the compiler and linker
 ```sh
 $PYTHON -I tools/identify.py program.exe
 ```
 It prints the clues and what they point to. The year in the run-time library's banner gives the release; the section names and two
-other header fields give the linker. Ignore the time stamp: Borland's linkers write nonsense there. If the exe is packed or has no
+other header fields give the linker. Ignore the time stamp: the linkers of 5.02 write nonsense there. If the exe is packed or has no
 `Borland C++` text, solve that first.
 
 ## 4. Mark the library code
@@ -50,7 +85,7 @@ $PYTHON -I tools/find_in_exe.py program.exe --names names.json ~/.wine-bc5/drive
 ```sh
 $PYTHON -I tools/find_functions.py program.exe --names names.json --to 0x4012b4 --csv functions.csv
 ```
-`--to` is where the library begins (step 4). Also open the exe in Ghidra (free): you need it to read the code. Compare the two lists. Usual mistakes:
+`--to` is where the library begins (step 4). For a program you built with 5.5.1 add `--from` and `--only`, as in the example. Also open the exe in Ghidra (free): you need it to read the code. Compare the two lists. Usual mistakes:
 - An empty function is one byte (`ret`). It is often joined to its neighbour.
 - Constants and jump tables can follow a function. They are not code.
 - Functions that are only called through a pointer or a vtable may be missing.

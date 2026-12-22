@@ -14,9 +14,10 @@ showed. Section 8 is another project's TLINK32-linked target.
 | BC++ 5.02 | 5.2 | `Copyright 1996` | `CW3230*.DLL` | TLINK32 and ILINK32 (README: "New 32-bit compiler (BCC32.EXE) provided with this release"; the incremental linker listed as new) | **our compiler**, calibrated |
 | C++Builder 3 | 5.3 | `Copyright 1998` | `CW3240*.DLL` | - | installed beside 5.02 and run (section 4) |
 | C++Builder 5 | - | `Copyright 1999 Inprise Corporation` | `CW3250*.DLL` | - | read |
-| free BCC 5.5 (2000) | 5.5 | - | - | - | **not measured**; ruled out for us on its date only |
+| free command-line tools (2000) | 5.5.1 | in an exe: `Copyright 1999 Inprise Corporation` | - | ILINK32 5.0.1.1 only | run on small programs (sections 2 and 5) |
 
-The banner string the RTL puts in the exe is `Borland C++ - Copyright <year> Borland Intl.`; search the exe for it.
+The banner string the RTL puts in the exe is `Borland C++ - Copyright <year> Borland Intl.` (5.5.1: `Borland C++ - Copyright 1999 Inprise Corporation`);
+search the exe for it. An **object** names its compiler in a comment record: `Borland C++ 5.2` (that is 5.02), `Borland C++ 5.3`, `Borland C++ 5.5.1`.
 Our target has the 1996 form, so 5.0 (1995) is out. Whether 5.01 says 1995 or 1996 we do not know; we ruled it out only
 indirectly (the 5.02 notes call its compiler and ILINK32 new, and our target is reproduced by ILINK32). **A 1996 banner
 rules out 5.0 (its RTL says 1995). 5.01 is unknown (banner not seen). 5.02 is the candidate; TLINK32 vs ILINK32 is told
@@ -36,7 +37,20 @@ those of our test links; the target matches the ILINK32 column in every row (it 
 | TLS directory size | 24 bytes | 16 bytes |
 | linker version / subsystem version | 2.25 / 4.0 | 2.25 / 4.0 |
 
-Equal in both test links and the target: the PE default image base, section and file alignment, header size, stack and
+**The free 5.5.1 tools (ILINK32 5.0.1.1) against the 5.02 ILINK32**, the example program linked with each. The sections, their order, the read-only `.idata` and
+the TLS size of 24 are the same, so `identify.py` counts three of three signs for both. These header fields differ:
+
+| field | ILINK32 of 5.02 | ILINK32 of 5.5.1 |
+|---|---|---|
+| linker version | 2.25 | 5.0 |
+| file characteristics | 0x818e | 0x030e |
+| OS version, major | 1 | 4 |
+| time stamp | meaningless | the real time of the link |
+| size of headers | 0x400 (first section at 0x600) | 0x600 |
+
+So 5.5.1 cannot rebuild the header of an exe that the 5.02 linker made.
+
+Equal in the ILINK32 and TLINK32 test links and the target: the PE default image base, section and file alignment, header size, stack and
 heap reserve/commit, and the file characteristics flags (generic PE values; not quoted). **Linker version 2.25 does not
 tell TLINK32 from ILINK32** (both 5.02 linkers write it); the section names, the `.idata` flags and the TLS directory size
 do. We have not measured what 5.0's TLINK32 writes. ILINK32's timestamp field is uninitialised memory (the target's
@@ -116,15 +130,40 @@ Write the hashes of **every** program that takes part into your project: `BCC32.
 use it, their DLLs and the `.lib` files you link. `BCC32.EXE` alone does not prove that two people have the same tools. (Advice from
 LunarLaurus's notes.)
 
-**Where a compiler comes from.** We give no download for any release. 5.02 was sold on CD. Borland once gave the 5.5 command-line tools
-away free. The authors of this kit have not tested 5.5. Use a copy that you trust and hold legally, and do not put the tools into your own
-repository.
+**Where a compiler comes from.** 5.02 was sold on CD; we give no download for it. The free 5.5.1 command-line tools are still on the vendor's server:
+address, hashes and licence terms are in `GUIDE_BY_HAND.md`, step 2. The `BCC32.EXE`, `CPP32.EXE` and `ILINK32.EXE` in it have the hashes listed in section 8. Do not put
+any compiler into your own repository.
 
-**What a 5.5 tree cannot do for a 5.02 project.** Two things do not transfer. The linker is not the linker: 5.5 ships
-ILINK32 5.0.1.1, a later program than the two 5.02 linkers in section 2. What it writes into the PE header was not measured, so
+**5.5.1 against 5.02, the same source compiled with both** (2026-12-21; equal = all bytes outside addresses). Example: the seven functions of
+`example/target`. Test program: 14 functions with virtual functions, a template, static and inline functions, written for this and not in the kit.
+
+| switches | example | test program |
+|---|---|---|
+| `-5 -O2 -k- -x-` | 5 of 7 | 9 of 14 |
+| `-O2 -k- -x-` | not run | 11 of 14 |
+| `-O2 -x-` | not run | 11 of 14 |
+| `-5 -O2 -k-` | 5 of 7 | 7 of 14 |
+| `-O2 -k-` | 7 of 7 | 9 of 14 |
+| `-Od` (test program: `-Od -x-`) | 1 of 7 | 2 of 14 |
+
+With `-5 -O2 -k- -x-`, function by function:
+
+| program | equal | different (bytes with 5.02 / 5.5.1) |
+|---|---|---|
+| example | `main`, `clampTo`, `sumPositive`, `spread`, `average` | `boxArea` (32/32), `sizeName` (29/31) |
+| test program | `main`, two member functions, a destructor the compiler made, an inline function, a template function, three plain functions | two constructors (20/21, 29/30), a destructor (40/41), a virtual function (20/22), a function that calls through a pointer (37/41) |
+
+In the example's two, 5.5.1 loads a value into a register first (`mov ecx,[eax]` / `sub edx,ecx`) where 5.02 uses memory directly (`sub edx,[eax]`). `[guess]` 5.5.1
+schedules for the Pentium differently: `-5` lowers the count in both programs. 21 small functions are no measure for a large program.
+
+**How 5.5.1 stores and links functions** (test program and its linker map; 5.3 stores them the same way, its linker was not tried). Every function that is not `static` has a virtual segment of its own
+(`COMDEF`, as 5.02 does for inline functions); nothing in the object says which ones were inline. `static` functions stand together in `_TEXT`, without names. The linker puts an object's
+`_TEXT` first, then its virtual segments in object order at multiples of 4, with 0x90 between, and leaves out a function that nothing refers to. The length of `_DATA` in the map's
+segment table can still count a dropped double copy (8 bytes in our test), so take data ranges from the names in the map or from `find_in_exe.py`.
+
+**What a 5.5 tree cannot do for a 5.02 project.** Its linker is a later program and writes another header (section 2), so
 do not expect it to rebuild the image of a target linked with an older linker; link with it to compare function bodies. The libraries
-are not the libraries either: the 5.5 RTL is a later build than `CW3230*.DLL`, so the module scan in section 3 must run
-against the candidate's own libraries, never a 5.5 `.lib` substituted for a 5.02 one.
+are later too: the module scan in section 3 must run against the candidate's own libraries, never a 5.5 `.lib` substituted for a 5.02 one.
 
 ## 6. Running the tools under Wine (Linux)
 - No installer needed: copy an installed tree into a dedicated prefix (`$WINEPREFIX/drive_c/BC5`). Install another release

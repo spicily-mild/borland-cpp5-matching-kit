@@ -19,7 +19,9 @@ your program was not made with Borland C++, stop here: other compilers need othe
    - **With Claude:** [WITH_CLAUDE.md](WITH_CLAUDE.md), with a ready `CLAUDE.md` and two skills to copy. Read the guide too: you
      have to be able to check the work.
 
-You need: Python 3, `capstone` (a Python disassembler), a Borland compiler you hold legally, and on Linux also Wine.
+You need: Python 3, `capstone` (a Python disassembler), a Borland compiler you hold legally, and on Linux also Wine. **No compiler yet?** The
+free Borland C++ 5.5.1 command-line tools are enough for the whole worked example ([where to get them](GUIDE_BY_HAND.md#2-set-up-the-compiler)).
+They are good for learning and first tries. To finish a program made with 5.02 you need 5.02.
 
 ## What is here
 | file | read it when |
@@ -38,9 +40,10 @@ You need: Python 3, `capstone` (a Python disassembler), a Borland compiler you h
 
 ## How far to trust it
 Every quirk says how it was seen: on how many functions, once, on a test program, or not explained. A spelling that worked
-once is something to try, not a rule. **All code-generation entries are for bcc32 5.2, the compiler of Borland C++ 5.02.** 5.0, 5.01
-and 5.5 were not measured by us; section 8 of `TOOLCHAIN_IDENTIFICATION.md` has another project's first results with 5.5.1. The
-linker notes are for ILINK32; the older TLINK32 was only used for small test links.
+once is something to try, not a rule. **All code-generation entries are for bcc32 5.2, the compiler of Borland C++ 5.02.** 5.0 and
+5.01 were not measured by us. With 5.5.1 we ran the example and one test program, and compared 21 functions with 5.02 (`TOOLCHAIN_IDENTIFICATION.md`,
+section 5); the quirks were not checked with it. Section 8 there has another project's results with 5.5.1. The
+linker notes are for the ILINK32 of 5.02; the older TLINK32 was only used for small test links.
 
 Contributions from other projects are welcome. They are kept apart from our measurements and name their author, their compiler
 and what was not measured.
