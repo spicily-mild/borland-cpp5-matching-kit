@@ -112,20 +112,9 @@ Ours: all 10,118 paths and sizes equal a public copy of the 5.02 tree, and `BCC3
 `TLINK32.EXE`, `CW32*.LIB`, `C0W32.OBJ`, `C0X32.OBJ`, `IMPORT32.LIB`, `CW3230*.DLL` have identical hashes. A patched
 compiler would show here.
 
-**Where a 5.5 tree comes from.** 5.02 was sold on CD; we give no download for it. 5.5 is the exception among
-the releases in section 1: Borland published it as a free command-line toolset (`freecommandLinetools.exe`, about 8.9 MB,
-registration required), and copies of that file still circulate. The copy described here (LunarLaurus's) came from the
-Internet Archive item `BorlandC55`: `Borland C++ 5.5.zip`, 8,970,327 B, SHA-1
-`6383807bdfdef9ff87a993a83f9fe9833e074783`. The item carries no licence URL and we did not establish the upload's licence
-status, so treat it as one route to the bits, not as publisher authorisation. (Checked again on 2026-12-21: the same size and
-SHA-1, and the unpacked `BCC32.EXE`, `CPP32.EXE` and `ILINK32.EXE` have the hashes in section 8.) Do not redistribute the tools from your own
-repository; publish the hashes and a pointer.
-
-The ZIP holds `freecommandLinetools.exe`, an InstallShield self-extractor with its payload in an embedded CAB. We did not
-run it: the CAB was unpacked read-only with 7-Zip into a scratch tree, so no registry entries and no installer state were
-left behind. The result is an ordinary install tree (`BIN`, `INCLUDE`, `LIB`); `bcc32` reports 5.5.1 (copyright
-1993-2000) and its `ILINK32.EXE` is 5.0.1.1. Hash `BCC32.EXE`, `CPP32.EXE` and `ILINK32.EXE` and compare them with the
-table in section 8 before trusting any build made from the tree.
+**Where a compiler comes from.** We give no download for any release. 5.02 was sold on CD. Borland once gave the 5.5 command-line tools
+away free. The authors of this kit have not tested 5.5. Use a copy that you trust and hold legally, and do not put the tools into your own
+repository.
 
 **What a 5.5 tree cannot do for a 5.02 project.** Two things do not transfer. The linker is not the linker: 5.5 ships
 ILINK32 5.0.1.1, a later program than the two 5.02 linkers in section 2. What it writes into the PE header was not measured, so

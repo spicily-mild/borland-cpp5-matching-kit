@@ -13,7 +13,7 @@ export PYTHON=$PWD/.venv/bin/python
 
 ## 2. Set up the compiler
 You need a copy of the release that made your program. Most programs of 1997 and 1998 point to Borland C++ 5.02, which was sold on
-CD. The later 5.5 was given away free; where to find it is in `TOOLCHAIN_IDENTIFICATION.md` section 5. Use 5.5 to learn, but it is a
+CD. Borland once gave the later 5.5 away free. We have not tested it; use a copy you trust and hold legally. It is a
 different compiler: expect some functions of a 5.02 program never to match with it.
 
 On Linux: install Wine, then copy an installed compiler folder to `~/.wine-bc5/drive_c/BC5`. No installer is needed. `BIN/BCC32.CFG` in

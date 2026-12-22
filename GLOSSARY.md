@@ -34,4 +34,4 @@ Licences were read from each project's GitHub page on 2026-12-21, unless the tab
 | [objdiff](https://github.com/encounter/objdiff) | shows differences between object files | Apache-2.0 | not tried; convert or use `tools/funcdiff.py` |
 | [decomp-permuter](https://github.com/simonlindholm/decomp-permuter) | tries source variants by itself | MIT | not as it is: its README lists MIPS, PowerPC and ARM32, not x86 |
 | [starsiege-decompilation](https://github.com/leechristensen/starsiege-decompilation) | another bcc32 5.02 matching project, with long notes on the compiler's register allocation and on ILINK32 | no licence file: read it, ask before you copy | yes |
-| Borland C++ 5.5 command-line tools | free compiler to learn with | Borland's own licence in the package | see `TOOLCHAIN_IDENTIFICATION.md` section 5 |
+| Borland C++ 5.5 command-line tools | later compiler that Borland once gave away free; not tested by us | Borland's own licence | no download given; use a copy you trust and hold legally |
