@@ -116,7 +116,8 @@ $PYTHON -I tools/relink.py project.json --ilink tools/wine/ilink32
 When the result differs, the last line names the first function that moved. The cause is just before it, mostly a function of the wrong
 *length*. Fix lengths first.
 
-If you link by hand, use a response file (`link.rsp` in the output folder is one): on the command line ILINK32 drops an object. For a program of
+If you link by hand, use a response file (`link.rsp` in the output folder is one): on the command line ILINK32 drops an object. Delete
+the linker's state files (`.ilc`, `.ild`, `.ilf`, `.ils`) before each link, or it may use an old object (L11). For a program of
 hundreds of files you may have to extend the tools (`MATCHING_METHOD.md` sections 3 and 4).
 
 ## 11. Count honestly

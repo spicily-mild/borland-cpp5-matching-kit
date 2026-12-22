@@ -168,7 +168,8 @@ def main(argv):
     if bad: sys.exit('not linked')
     os.makedirs(a.out, exist_ok=True); exe = os.path.basename(j['exe']); mapname = os.path.splitext(exe)[0] + '.map'
     if os.path.abspath(os.path.join(a.out, exe)) == os.path.abspath(p(j['exe'])): sys.exit('the output folder is the folder of the original exe: give another with --out')
-    for f in (exe, mapname):
+    # ILINK32 is incremental: with its state files (.ilc .ild .ilf .ils) from a link a moment ago it takes the OLD object without a word
+    for f in [exe, mapname] + [os.path.splitext(exe)[0] + x for x in ('.ilc', '.ild', '.ilf', '.ils', '.tds')]:
         if os.path.exists(os.path.join(a.out, f)): os.remove(os.path.join(a.out, f))
     for o in objs:
         if o.obj:                                                        # a copy that a cut-out object already holds must not come twice
