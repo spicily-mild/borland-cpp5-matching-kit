@@ -22,7 +22,7 @@ that folder must name the include and library folders:
 -IC:\BC5\INCLUDE
 -LC:\BC5\LIB
 ```
-Test it: `tools/wine/bcc32` with no arguments prints the version and the list of switches. Another place: set `BC5_DIR='C:\OTHER'`.
+Test it: `tools/wine/bcc32` with no arguments prints the version and the list of switches. Wine may print `Read access denied for device`; that is harmless. Another place: set `BC5_DIR='C:\OTHER'`.
 
 ## 3. Identify the compiler and linker
 ```sh

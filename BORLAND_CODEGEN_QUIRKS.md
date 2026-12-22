@@ -23,7 +23,7 @@ the source project on that date; `[many]` seen across many functions and files (
 ## 1. Code generation (bcc32 5.2)
 | id | source form -> generated pattern -> how to use it | ev. |
 |---|---|---|
-| C1 | Functions are emitted in source order inside an object (each padded to a dword). Use contiguity to place an object's functions in the target. | [many] (every swapped file) |
+| C1 | Functions are emitted in source order inside an object (with `-O2` each is padded to a dword; without `-O2` there is no padding: probe, 2026-12-21, `-3` against `-3 -O2`). Use contiguity to place an object's functions in the target. | [many] (every swapped file) |
 | C2 | A reference/pointer local is reloaded before every use. A stored temp whose target is then written through `this` came only from `T &r = (T &)m; (T &)m = v;`. | [1] |
 | C3 | No dead-code removal: statements after a `return` are compiled. Extra bytes after a return = code the later source made unreachable. | [1] |
 | C4 | `__FILE__` (asserts) goes into `_DATA` with the path exactly as on the command line: compile from the same folder with the same relative path as the original build. | [1] |

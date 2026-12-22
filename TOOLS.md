@@ -10,7 +10,7 @@ small programs only. Run them with `python3 -I`; without arguments they print th
 | `find_in_exe.py EXE OBJ\|LIB ..` | address of each compiled function; or how many library modules are in the exe, and where | 5 of 5 functions of the right source found, 4 of 5 of the wrong one; `CW32.LIB` 108 of 942 modules, `CW32MT.LIB` 87 of 955 (linked: `CW32.LIB`). `IMPORT32.LIB` always gives 0: its modules hold no code |
 | `calibrate.py EXE SRC .. --bcc CMD` | tries switch sets, counts functions found in the exe | the true set is in the first place, shared with two sets that these functions cannot tell apart |
 | `delink.py EXE SPEC.json OUT.obj` | cuts one object out of an exe, ready to link again (needs capstone) | `main.obj` cut out, linked with the matched `shapes.obj`: exe identical |
-| `cmp_exe.py EXE EXE` | compares two exes, skips the bytes ILINK32 leaves unset | `IDENTICAL`, 80 unset bytes skipped; with one function 4 bytes short: `DIFFERENT` |
+| `cmp_exe.py EXE EXE` | compares two exes, skips the bytes ILINK32 leaves unset | `IDENTICAL`, 80 and 87 unset bytes skipped in two runs; with one function 4 bytes short: `DIFFERENT` |
 | `omf_write.py` | module used by `delink.py`: writes Borland object records | through `delink.py` |
 | `wine/bcwine`, `wine/bcc32`, `wine/ilink32` | run the Borland tools under Wine | used for everything above |
 
